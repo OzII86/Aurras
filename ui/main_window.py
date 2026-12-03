@@ -8,10 +8,11 @@ import tkinter as tk
 from tkinter import filedialog, messagebox
 import customtkinter as ctk
 from core.audio_engine import AudioEngine
+from core.separator import AudioSeparator
 from ui.timeline_view import TimelineViewFrame, TimelineTrack
 from ui.track_sidebar import TimelineTrack, TrackSidebar
 from ui.hotkey_board import HotkeyBoard
-from ui.hotkey_toggle import HotkeyToggle
+
 
 class ProjectCreationDialog(ctk.CTkToplevel):
     """Modal dialog for capturing and sanitizing a custom project name."""
@@ -71,17 +72,14 @@ class MainWindow(ctk.CTk):
         self.tabview.grid(row=0, column=0, sticky="nsew", padx=10, pady=10)
 
         self.sequencer_tab = self.tabview.add("Sequencer")
+        self.mixer_tab = self.tabview.add("Mixing Console")
         self.soundboard_tab = self.tabview.add("Soundboard Grid")
-        self.mapper_tab = self.tabview.add("Numpad Dual-Layer Mapper")
 
         self.sequencer_tab.grid_columnconfigure(0, weight=1)
         self.sequencer_tab.grid_rowconfigure(0, weight=1)
 
         self.soundboard_tab.grid_columnconfigure(0, weight=1)
         self.soundboard_tab.grid_rowconfigure(0, weight=1)
-
-        self.mapper_tab.grid_columnconfigure(0, weight=1)
-        self.mapper_tab.grid_rowconfigure(0, weight=1)
 
         # Single clean initialization of main sequencer view
         self.sequencer_view = TimelineViewFrame(
@@ -96,9 +94,6 @@ class MainWindow(ctk.CTk):
             on_export_to_sequencer=self._send_beat_loop_to_sequencer
         )
         self.hotkey_board.pack(fill="both", expand=True)
-
-        self.hotkey_toggle = HotkeyToggle(self.mapper_tab)
-        self.hotkey_toggle.pack(fill="both", expand=True)
 
     def _build_top_menu(self):
         menubar = tk.Menu(self, bg="#222222", fg="white", activebackground="#1f538d", activeforeground="white", bd=0)

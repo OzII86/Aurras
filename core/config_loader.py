@@ -32,6 +32,7 @@ class ConfigLoader:
             "u", "i", "o", "j", "k", "l", "m", ",", ".",
             "1", "2", "3", "4", "5", "6", "7", "8", "9"
         ]
+        
         if "hotkey_board" not in self.data:
             slots = {}
             for i in range(36):

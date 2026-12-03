@@ -3,6 +3,7 @@ import os
 import sqlite3
 import hashlib
 import hmac
+from contextlib import closing
 from datetime import datetime, timedelta
 from typing import Optional, Set, Tuple, Dict, Any, List
 
@@ -40,8 +41,8 @@ class AuthManager:
         self.is_admin: bool = False
         self._init_db()
 
-    def _connect(self) -> sqlite3.Connection:
-        return sqlite3.connect(self.db_path)
+    def _connect(self):
+        return closing(sqlite3.connect(self.db_path))
 
     def _init_db(self):
         with self._connect() as conn:

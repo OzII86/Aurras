@@ -92,6 +92,46 @@ class BeatEngine:
             print(f"[BeatEngine] Error loading sample '{file_path}': {e}")
             return None
 
+    def live_stretch_pad_sample(self, file_path: str, target_duration: float) -> Optional[float]:
+        """
+        Live in-memory time-stretch for a pad sample without altering pitch.
+        If target_duration <= 0.05, restores the original unstretched length in cache.
+        Returns the resulting duration in seconds.
+        """
+        if not file_path or not os.path.exists(file_path):
+            return None
+
+        cache_key = (file_path, 0.0)
+        if cache_key in self.sample_cache:
+            del self.sample_cache[cache_key]
+
+        base_buf = self.load_sample(file_path, 0.0)
+        if base_buf is None or len(base_buf) == 0:
+            return None
+
+        nat_dur = len(base_buf) / float(self.sample_rate)
+        if target_duration <= 0.05 or abs(nat_dur - target_duration) < 0.03:
+            return nat_dur
+
+        target_samples = max(1, int(target_duration * self.sample_rate))
+        stretch_rate = max(0.15, min(6.0, nat_dur / float(target_duration)))
+        mono_sig = base_buf.mean(axis=1).astype(np.float32)
+        stretched = librosa.effects.time_stretch(mono_sig, rate=stretch_rate)
+
+        if len(stretched) > target_samples:
+            stretched = stretched[:target_samples]
+        elif len(stretched) < target_samples:
+            stretched = np.pad(stretched, (0, target_samples - len(stretched)))
+
+        fade_len = min(len(stretched), int(self.sample_rate * 0.015))
+        if fade_len > 1:
+            stretched[-fade_len:] *= np.linspace(1.0, 0.0, fade_len, dtype=np.float32)
+
+        stereo_out = np.column_stack((stretched.astype(np.float32), stretched.astype(np.float32)))
+        with self._lock:
+            self.sample_cache[cache_key] = stereo_out
+        return target_duration
+
     def configure_transport(self, bpm: float = 120.0, bars: int = 2, quantize: str = "1/16", metronome: bool = True):
         """Updates BPM, bar count, timing quantization grid, and metronome click state."""
         bpm = max(40.0, min(240.0, float(bpm)))

@@ -48,8 +48,6 @@ def discover_pack_plugins() -> Dict[str, Any]:
     ordered = {"Starter_Pack": plugins.pop("Starter_Pack")} if "Starter_Pack" in plugins else {}
     ordered.update(dict(sorted(plugins.items())))
     return ordered
-    return plugins
-
 
 def build_single_pack(pack_name: str, module: Any, grid_mode: str = "3x3") -> bool:
     """Renders a single pack plugin into Vault/Presets/<grid_dir>/Packs/<pack_name>/."""

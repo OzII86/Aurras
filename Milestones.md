@@ -22,7 +22,7 @@
 * **Auto-Named Preset Baker (`Vault/Presets/Beats/`)**: Added per-pad Pitch (`st`), Bass (`dB`), and Treble (`dB`) DSP rendering that automatically generates derived `.wav` files named by their parameter offsets.
 * **Drop-In Sound Pack Plugin System (`core/pack_generator.py` & `core/packs/`)**: Built a dynamic plugin orchestrator and 12 synthesized instrument/genre packs (including physical-modeled Cello, Brass/Trumpet, Grand Piano, Acoustic Drums, Cyber Industrial, Gothic Cathedral, LoFi Midnight, Dark Phonk, Metal Foundry, Retro Synthwave, and Chiptune Arcade) scoped by grid size (`Vault/Presets/<grid_type>/Packs/`), plus manual folder auto-indexing, Load Pack, and Save Pack tools.
 * **Tiered User Accounts, Paywall Gating & Admin Keygen (`core/auth_manager.py`)**: Implemented a standalone local SQLite authentication and entitlement engine (`config/aurras_vault.db`) supporting Free Starter accounts, automatic 30-Day Pro Demos on registration, Individual Pack keys, stackable 30-Day Monthly Subscriptions, Lifetime Pro licenses, and Admin Master elevation—while keeping all 4 grid dimensions (`3x3` to `Full 36`) unlocked across every tier and embedding an interactive **Admin Product Key Generator** inside the Account dialog.
-* **Dual-Layer Numpad Mapper (`ui/hotkey_toggle.py`, `core/input_mapper.py`)**: Implemented Win32 Num Lock-aware dual-layer keybind management via `config/num_mapping.json`.
+* **Dual-Layer Numpad Mapper (`core/input_mapper.py`)**: Implemented Win32 Num Lock-aware dual-layer keybind management via `config/num_mapping.json`.
 
 
 

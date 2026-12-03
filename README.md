@@ -37,7 +37,6 @@ Aurras/
 │   ├── sound_board.py              # Broadcast mixing console housing Hardware I/O, Channel Strips, and Preset Manager
 │   ├── led_meter.py                # 7-segment vertical Green/Yellow/Red LED peak meter widget
 │   ├── hotkey_board.py             # Scalable Beat Workstation (3x3, 3x6, 3x9, Full 36), Text-to-Song Sequencer & Pack Manager
-│   ├── hotkey_toggle.py            # Dual-layer Numpad macro mapper interface (Num Lock ON / OFF)
 │   ├── vault_explorer.py           # VS Code-style project and audio asset file explorer with context menus
 │   └── controllers/                # Modular Mixing Console Strip Components
 │       ├── hardware_io.py          # Permanent Mic/Speaker master faders, anti-pop fade slider, and Overwrite/New Track toggle
