@@ -17,6 +17,8 @@ class SoundBoardPanel(ctk.CTkFrame):
         super().__init__(master, fg_color="#141414", corner_radius=8, **kwargs)
         
         self.on_parameter_change = on_parameter_change
+        self.on_channel_meta_change: Optional[Callable[[int, str, bool], None]] = None
+        self._suppress_reverse_sync: bool = False
         self.active_track: Optional[TimelineTrack] = None
 
         self._init_presets_directory()
@@ -137,23 +139,65 @@ class SoundBoardPanel(ctk.CTkFrame):
 
     def _on_slider_changed(self, value):
         """Triggers the external callback whenever any fader or slider moves."""
+        params = self.get_current_parameters()
         if self.on_parameter_change:
-            self.on_parameter_change(self.get_current_parameters())
+            self.on_parameter_change(params)
+        if not self._suppress_reverse_sync and self.on_channel_meta_change:
+            for idx, ch_data in enumerate(params.get("channels", [])):
+                self.on_channel_meta_change(idx, ch_data.get("name", ""), bool(ch_data.get("mute", False)))
 
-    
+    def sync_track_to_channel(self, track_idx: int, name: str, muted: bool):
+        """Pushes TrackSidebar Name and Mute changes into the matching ChannelStrip."""
+        if 0 <= track_idx < len(self.channels):
+            self._suppress_reverse_sync = True
+            try:
+                self.channels[track_idx].set_values({"name": name, "mute": muted})
+            finally:
+                self._suppress_reverse_sync = False
+            if self.on_parameter_change:
+                self.on_parameter_change(self.get_current_parameters())
     def _refresh_preset_dropdown(self):
-        presets = []
+        presets = ["Load Preset..."]
         base_presets = os.path.join(os.getcwd(), "Vault", "Presets")
         for root, dirs, files in os.walk(base_presets):
-            for file in files:
-                if file.endswith(".json"):
+            # Skip Soundboard Pack subdirectories
+            dirs[:] = [d for d in dirs if d not in ("3x3", "3x6", "3x9", "Full_36", "Packs", "Beats")]
+            for file in sorted(files):
+                if file.endswith(".json") and file != "pack_manifest.json":
                     rel = os.path.relpath(os.path.join(root, file), base_presets)
                     presets.append(rel)
-        if presets:
-            self.preset_optionmenu.configure(values=presets)
+        self.preset_optionmenu.configure(values=presets)
 
     def _load_preset_callback(self, choice: str):
-        print(f"Loading preset: {choice}")
+        if not choice or choice == "Load Preset...":
+            return
+        preset_path = os.path.join(os.getcwd(), "Vault", "Presets", choice)
+        if not os.path.isfile(preset_path):
+            messagebox.showerror("Preset Missing", f"Could not find preset file:\n{preset_path}", parent=self)
+            return
+
+        try:
+            with open(preset_path, "r", encoding="utf-8") as f:
+                data = json.load(f)
+            params = data.get("parameters", data)
+
+            if hasattr(self, "hardware_io"):
+                if "mic_vol" in params:
+                    self.hardware_io.mic_slider.set(float(params["mic_vol"]))
+                if "speaker_vol" in params:
+                    self.hardware_io.speaker_slider.set(float(params["speaker_vol"]))
+                if "mic_fade" in params:
+                    self.hardware_io.mic_fade.set(float(params["mic_fade"]))
+
+            saved_channels = params.get("channels", [])
+            for idx, ch_strip in enumerate(self.channels):
+                if idx < len(saved_channels):
+                    ch_strip.set_values(saved_channels[idx])
+
+            self._on_slider_changed(None)
+        except Exception as e:
+            messagebox.showerror("Preset Load Error", f"Failed to load preset '{choice}':\n{e}", parent=self)
+
 
     def _save_current_preset(self):
         

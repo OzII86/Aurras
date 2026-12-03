@@ -107,6 +107,7 @@ class TrackSidebar(ctk.CTkScrollableFrame):
         def toggle_mute():
             track.muted = not track.muted
             mute_btn.configure(fg_color="#8b0000" if track.muted else "#333333")
+            self.on_redraw()
 
         mute_btn = ctk.CTkButton(
             top_row, text="M", width=24, height=22, 

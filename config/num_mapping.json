@@ -80,14 +80,14 @@
     "hotkey_board": {
         "bpm": 120.0,
         "bars": 2,
-        "quantize": "1/4",
+        "quantize": "Off",
         "metronome": false,
         "slots": {
             "slot_0": {
                 "label": "808 Sub Kick",
                 "hotkey": "q",
-                "sample": "Vault/Presets/3x6/Packs/Starter_Pack/kick_808.wav",
-                "base_sample": "Vault/Presets/3x6/Packs/Starter_Pack/kick_808.wav",
+                "sample": "Vault/Presets/3x3/Packs/Starter_Pack/kick_808.wav",
+                "base_sample": "Vault/Presets/3x3/Packs/Starter_Pack/kick_808.wav",
                 "pitch": 0.0,
                 "bass": 0.0,
                 "treble": 0.0,
@@ -98,8 +98,8 @@
             "slot_1": {
                 "label": "Crisp Snare",
                 "hotkey": "w",
-                "sample": "Vault/Presets/3x6/Packs/Starter_Pack/snare_crisp.wav",
-                "base_sample": "Vault/Presets/3x6/Packs/Starter_Pack/snare_crisp.wav",
+                "sample": "Vault/Presets/3x3/Packs/Starter_Pack/snare_crisp.wav",
+                "base_sample": "Vault/Presets/3x3/Packs/Starter_Pack/snare_crisp.wav",
                 "pitch": 0.0,
                 "bass": 0.0,
                 "treble": 0.0,
@@ -110,8 +110,8 @@
             "slot_2": {
                 "label": "Closed Hat",
                 "hotkey": "e",
-                "sample": "Vault/Presets/3x6/Packs/Starter_Pack/hihat_closed.wav",
-                "base_sample": "Vault/Presets/3x6/Packs/Starter_Pack/hihat_closed.wav",
+                "sample": "Vault/Presets/3x3/Packs/Starter_Pack/hihat_closed.wav",
+                "base_sample": "Vault/Presets/3x3/Packs/Starter_Pack/hihat_closed.wav",
                 "pitch": 0.0,
                 "bass": 0.0,
                 "treble": 0.0,
@@ -122,8 +122,8 @@
             "slot_3": {
                 "label": "Open Hat",
                 "hotkey": "a",
-                "sample": "Vault/Presets/3x6/Packs/Starter_Pack/hihat_open.wav",
-                "base_sample": "Vault/Presets/3x6/Packs/Starter_Pack/hihat_open.wav",
+                "sample": "Vault/Presets/3x3/Packs/Starter_Pack/hihat_open.wav",
+                "base_sample": "Vault/Presets/3x3/Packs/Starter_Pack/hihat_open.wav",
                 "pitch": 0.0,
                 "bass": 0.0,
                 "treble": 0.0,
@@ -134,8 +134,8 @@
             "slot_4": {
                 "label": "Clap / Rim",
                 "hotkey": "s",
-                "sample": "Vault/Presets/3x6/Packs/Starter_Pack/perc_clap.wav",
-                "base_sample": "Vault/Presets/3x6/Packs/Starter_Pack/perc_clap.wav",
+                "sample": "Vault/Presets/3x3/Packs/Starter_Pack/perc_clap.wav",
+                "base_sample": "Vault/Presets/3x3/Packs/Starter_Pack/perc_clap.wav",
                 "pitch": 0.0,
                 "bass": 0.0,
                 "treble": 0.0,
@@ -146,8 +146,8 @@
             "slot_5": {
                 "label": "Industrial Bass",
                 "hotkey": "d",
-                "sample": "Vault/Presets/3x6/Packs/Starter_Pack/bass_industrial.wav",
-                "base_sample": "Vault/Presets/3x6/Packs/Starter_Pack/bass_industrial.wav",
+                "sample": "Vault/Presets/3x3/Packs/Starter_Pack/bass_industrial.wav",
+                "base_sample": "Vault/Presets/3x3/Packs/Starter_Pack/bass_industrial.wav",
                 "pitch": 0.0,
                 "bass": 0.0,
                 "treble": 0.0,
@@ -158,8 +158,8 @@
             "slot_6": {
                 "label": "Grand Piano C4",
                 "hotkey": "z",
-                "sample": "Vault/Presets/3x6/Packs/Starter_Pack/piano_c4.wav",
-                "base_sample": "Vault/Presets/3x6/Packs/Starter_Pack/piano_c4.wav",
+                "sample": "Vault/Presets/3x3/Packs/Starter_Pack/piano_c4.wav",
+                "base_sample": "Vault/Presets/3x3/Packs/Starter_Pack/piano_c4.wav",
                 "pitch": 0.0,
                 "bass": 0.0,
                 "treble": 0.0,
@@ -170,8 +170,8 @@
             "slot_7": {
                 "label": "Dark Keys Cm9",
                 "hotkey": "x",
-                "sample": "Vault/Presets/3x6/Packs/Starter_Pack/chord_cm9.wav",
-                "base_sample": "Vault/Presets/3x6/Packs/Starter_Pack/chord_cm9.wav",
+                "sample": "Vault/Presets/3x3/Packs/Starter_Pack/chord_cm9.wav",
+                "base_sample": "Vault/Presets/3x3/Packs/Starter_Pack/chord_cm9.wav",
                 "pitch": 0.0,
                 "bass": 0.0,
                 "treble": 0.0,
@@ -182,8 +182,8 @@
             "slot_8": {
                 "label": "Cyber Pluck G3",
                 "hotkey": "c",
-                "sample": "Vault/Presets/3x6/Packs/Starter_Pack/synth_pluck.wav",
-                "base_sample": "Vault/Presets/3x6/Packs/Starter_Pack/synth_pluck.wav",
+                "sample": "Vault/Presets/3x3/Packs/Starter_Pack/synth_pluck.wav",
+                "base_sample": "Vault/Presets/3x3/Packs/Starter_Pack/synth_pluck.wav",
                 "pitch": 0.0,
                 "bass": 0.0,
                 "treble": 0.0,
@@ -194,8 +194,8 @@
             "slot_9": {
                 "label": "Sub Bass C2",
                 "hotkey": "r",
-                "sample": "Vault/Presets/3x6/Packs/Starter_Pack/pad_10_sub_bass_c2.wav",
-                "base_sample": "Vault/Presets/3x6/Packs/Starter_Pack/pad_10_sub_bass_c2.wav",
+                "sample": "Vault/Presets/Full_36/Packs/Starter_Pack/pad_10_sub_bass_c2.wav",
+                "base_sample": "Vault/Presets/Full_36/Packs/Starter_Pack/pad_10_sub_bass_c2.wav",
                 "pitch": 0.0,
                 "bass": 0.0,
                 "treble": 0.0,
@@ -206,8 +206,8 @@
             "slot_10": {
                 "label": "Sub Bass D2",
                 "hotkey": "t",
-                "sample": "Vault/Presets/3x6/Packs/Starter_Pack/pad_11_sub_bass_d2.wav",
-                "base_sample": "Vault/Presets/3x6/Packs/Starter_Pack/pad_11_sub_bass_d2.wav",
+                "sample": "Vault/Presets/Full_36/Packs/Starter_Pack/pad_11_sub_bass_d2.wav",
+                "base_sample": "Vault/Presets/Full_36/Packs/Starter_Pack/pad_11_sub_bass_d2.wav",
                 "pitch": 0.0,
                 "bass": 0.0,
                 "treble": 0.0,
@@ -218,8 +218,8 @@
             "slot_11": {
                 "label": "Sub Bass E2",
                 "hotkey": "y",
-                "sample": "Vault/Presets/3x6/Packs/Starter_Pack/pad_12_sub_bass_e2.wav",
-                "base_sample": "Vault/Presets/3x6/Packs/Starter_Pack/pad_12_sub_bass_e2.wav",
+                "sample": "Vault/Presets/Full_36/Packs/Starter_Pack/pad_12_sub_bass_e2.wav",
+                "base_sample": "Vault/Presets/Full_36/Packs/Starter_Pack/pad_12_sub_bass_e2.wav",
                 "pitch": 0.0,
                 "bass": 0.0,
                 "treble": 0.0,
@@ -230,8 +230,8 @@
             "slot_12": {
                 "label": "Sub Bass F#2",
                 "hotkey": "f",
-                "sample": "Vault/Presets/3x6/Packs/Starter_Pack/pad_13_sub_bass_fs2.wav",
-                "base_sample": "Vault/Presets/3x6/Packs/Starter_Pack/pad_13_sub_bass_fs2.wav",
+                "sample": "Vault/Presets/Full_36/Packs/Starter_Pack/pad_13_sub_bass_fs2.wav",
+                "base_sample": "Vault/Presets/Full_36/Packs/Starter_Pack/pad_13_sub_bass_fs2.wav",
                 "pitch": 0.0,
                 "bass": 0.0,
                 "treble": 0.0,
@@ -242,8 +242,8 @@
             "slot_13": {
                 "label": "Sub Bass Ab2",
                 "hotkey": "g",
-                "sample": "Vault/Presets/3x6/Packs/Starter_Pack/pad_14_sub_bass_ab2.wav",
-                "base_sample": "Vault/Presets/3x6/Packs/Starter_Pack/pad_14_sub_bass_ab2.wav",
+                "sample": "Vault/Presets/Full_36/Packs/Starter_Pack/pad_14_sub_bass_ab2.wav",
+                "base_sample": "Vault/Presets/Full_36/Packs/Starter_Pack/pad_14_sub_bass_ab2.wav",
                 "pitch": 0.0,
                 "bass": 0.0,
                 "treble": 0.0,
@@ -254,8 +254,8 @@
             "slot_14": {
                 "label": "Sub Bass Bb2",
                 "hotkey": "h",
-                "sample": "Vault/Presets/3x6/Packs/Starter_Pack/pad_15_sub_bass_bb2.wav",
-                "base_sample": "Vault/Presets/3x6/Packs/Starter_Pack/pad_15_sub_bass_bb2.wav",
+                "sample": "Vault/Presets/Full_36/Packs/Starter_Pack/pad_15_sub_bass_bb2.wav",
+                "base_sample": "Vault/Presets/Full_36/Packs/Starter_Pack/pad_15_sub_bass_bb2.wav",
                 "pitch": 0.0,
                 "bass": 0.0,
                 "treble": 0.0,
@@ -266,8 +266,8 @@
             "slot_15": {
                 "label": "Sub Bass C3",
                 "hotkey": "v",
-                "sample": "Vault/Presets/3x6/Packs/Starter_Pack/pad_16_sub_bass_c3.wav",
-                "base_sample": "Vault/Presets/3x6/Packs/Starter_Pack/pad_16_sub_bass_c3.wav",
+                "sample": "Vault/Presets/Full_36/Packs/Starter_Pack/pad_16_sub_bass_c3.wav",
+                "base_sample": "Vault/Presets/Full_36/Packs/Starter_Pack/pad_16_sub_bass_c3.wav",
                 "pitch": 0.0,
                 "bass": 0.0,
                 "treble": 0.0,
@@ -278,8 +278,8 @@
             "slot_16": {
                 "label": "Sub Bass D3",
                 "hotkey": "b",
-                "sample": "Vault/Presets/3x6/Packs/Starter_Pack/pad_17_sub_bass_d3.wav",
-                "base_sample": "Vault/Presets/3x6/Packs/Starter_Pack/pad_17_sub_bass_d3.wav",
+                "sample": "Vault/Presets/Full_36/Packs/Starter_Pack/pad_17_sub_bass_d3.wav",
+                "base_sample": "Vault/Presets/Full_36/Packs/Starter_Pack/pad_17_sub_bass_d3.wav",
                 "pitch": 0.0,
                 "bass": 0.0,
                 "treble": 0.0,
@@ -290,8 +290,8 @@
             "slot_17": {
                 "label": "Sub Bass E3",
                 "hotkey": "n",
-                "sample": "Vault/Presets/3x6/Packs/Starter_Pack/pad_18_sub_bass_e3.wav",
-                "base_sample": "Vault/Presets/3x6/Packs/Starter_Pack/pad_18_sub_bass_e3.wav",
+                "sample": "Vault/Presets/Full_36/Packs/Starter_Pack/pad_18_sub_bass_e3.wav",
+                "base_sample": "Vault/Presets/Full_36/Packs/Starter_Pack/pad_18_sub_bass_e3.wav",
                 "pitch": 0.0,
                 "bass": 0.0,
                 "treble": 0.0,
@@ -516,8 +516,8 @@
                 "choke": false
             }
         },
-        "grid_mode": "3x6",
-        "song_script": "qez qez ea qez qez ea rweqwwweweqqweqweqweqweqweqweqweqweqweddasdfqqweqwrtrfsdfghthykjiuloookjkljklioiljikloiu154548755425142325494qqwerrrrtyasdfgghhhzxccvbnzxczczxcasdwqweqwesasdaszxcvvbvbnfghfghfghfghrtyrtyrtyrtyrtyrtyrtyrtyrtytrryrt"
+        "grid_mode": "3x3",
+        "song_script": ""
     },
     "licensing": {
         "master_key_unlocked": false,

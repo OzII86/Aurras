@@ -571,6 +571,13 @@ class AudioEngine:
         gain_db = float(channel_params.get("gain", 0.0))
         processed *= (10.0 ** (gain_db / 20.0))
 
+        # 1B. 80Hz High-Pass Filter (HPF)
+        if channel_params.get("hpf", False) and len(processed) > 12:
+            import scipy.signal as sig
+            nyq = self.sample_rate / 2.0
+            b_hpf, a_hpf = sig.butter(2, 80.0 / nyq, btype="high", output="ba")  # type: ignore
+            processed = sig.filtfilt(b_hpf, a_hpf, processed, axis=0).astype(np.float32)
+
         # 2. 4-Band Parametric EQ (Routed to Standalone DSP)
         ch_name = channel_params.get("name", "ch_1")
         if ch_name not in self.channel_eqs:

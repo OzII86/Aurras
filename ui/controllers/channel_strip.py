@@ -48,7 +48,11 @@ class ChannelStrip(ctk.CTkFrame):
         # 4. ROUTING TOGGLES (HPF & Mute)
         toggle_row = ctk.CTkFrame(self, fg_color="transparent")
         toggle_row.pack(pady=2)
-        self.btn_hpf = ctk.CTkButton(toggle_row, text="HPF", width=30, height=20, font=("Arial", 8), fg_color="#333333")
+        self.is_hpf = False
+        self.btn_hpf = ctk.CTkButton(
+            toggle_row, text="HPF", width=30, height=20, font=("Arial", 8, "bold"),
+            fg_color="#333333", hover_color="#1f538d", command=self._toggle_hpf
+        )
         self.btn_hpf.pack(side="left", padx=2)
         self.is_muted = False
         self.btn_mute = ctk.CTkButton(
@@ -72,6 +76,8 @@ class ChannelStrip(ctk.CTkFrame):
         self.name_entry = ctk.CTkEntry(self, width=75, height=20, font=("Arial", 9, "bold"), fg_color="#111111", border_width=0, justify="center")
         self.name_entry.insert(0, f"Audio {ch_id}")
         self.name_entry.pack(side="bottom", pady=5)
+        self.name_entry.bind("<Return>", lambda _: self._trigger_callback(None))
+        self.name_entry.bind("<FocusOut>", lambda _: self._trigger_callback(None))
 
     def _trigger_callback(self, _):
         """Passes the trigger up to the master board to pull fresh data"""
@@ -83,12 +89,46 @@ class ChannelStrip(ctk.CTkFrame):
         self.is_muted = not self.is_muted
         self.btn_mute.configure(fg_color="#ff2222" if self.is_muted else "#552222")
         self._trigger_callback(None)
+    def _toggle_hpf(self):
+        """Flips the 80Hz High-Pass Filter toggle and updates the audio engine."""
+        self.is_hpf = not self.is_hpf
+        self.btn_hpf.configure(fg_color="#1f538d" if self.is_hpf else "#333333")
+        self._trigger_callback(None)
+
+    def set_values(self, data: dict):
+        """Hydrates all sliders, toggles, and scribble-strip name from a preset or track sync."""
+        if "name" in data:
+            self.name_entry.delete(0, "end")
+            self.name_entry.insert(0, str(data["name"]))
+        if "mute" in data:
+            self.is_muted = bool(data["mute"])
+            self.btn_mute.configure(fg_color="#ff2222" if self.is_muted else "#552222")
+        if "hpf" in data:
+            self.is_hpf = bool(data["hpf"])
+            self.btn_hpf.configure(fg_color="#1f538d" if self.is_hpf else "#333333")
+        if "pan" in data:
+            self.pan.set(float(data["pan"]))
+        if "gain" in data:
+            self.gain.set(float(data["gain"]))
+        if "eq_high" in data:
+            self.eq_high.set(float(data["eq_high"]))
+        if "eq_mid" in data:
+            self.eq_mid.set(float(data["eq_mid"]))
+        if "eq_low" in data:
+            self.eq_low.set(float(data["eq_low"]))
+        if "eq_bass" in data:
+            self.eq_bass.set(float(data["eq_bass"]))
+        if "fx_echo" in data:
+            self.fx_echo.set(float(data["fx_echo"]))
+        if "fader" in data:
+            self.fader.set(float(data["fader"]))
 
     def get_values(self) -> dict:
         """Packages the entire state of this channel strip."""
         return {
             "name": self.name_entry.get(),
             "mute": self.is_muted,
+            "hpf": self.is_hpf,
             "pan": self.pan.get(),
             "gain": self.gain.get(),
             "eq_high": self.eq_high.get(),

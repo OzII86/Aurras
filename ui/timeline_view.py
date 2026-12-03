@@ -176,7 +176,7 @@ class TimelineViewFrame(ctk.CTkFrame):
             self.track_sidebar_wrapper,
             tracks=self.tracks,
             on_select_track=self._on_track_selected_from_sidebar,
-            on_redraw=self._redraw_all_clips
+            on_redraw=self._on_sidebar_track_updated
         )
         self.track_sidebar.pack(fill="both", expand=True)
         self.left_pane.add(self.track_sidebar_wrapper, height=250)
@@ -220,6 +220,20 @@ class TimelineViewFrame(ctk.CTkFrame):
             on_parameter_change=lambda params: self.audio_engine.update_live_stream_parameters(params)
         )
         self.sound_board.grid(row=1, column=0, columnspan=3, sticky="ew", pady=(8, 0))
+        self.sound_board.on_channel_meta_change = self._on_channel_meta_changed_from_console
+
+    def _on_channel_meta_changed_from_console(self, track_idx: int, name: str, muted: bool):
+        """Syncs ChannelStrip Mute/Name edits back to TimelineTrack and TrackSidebar."""
+        if 0 <= track_idx < len(self.tracks):
+            track = self.tracks[track_idx]
+            changed = (track.name != name) or (track.muted != muted)
+            if changed:
+                track.name = name
+                track.muted = muted
+                self.track_sidebar.refresh_tracks()
+                if self.selected_track_idx is not None:
+                    self.track_sidebar.select_track(self.selected_track_idx)
+                self._redraw_all_clips()
 
     def _start_meter_polling(self):
         """Continuous low-overhead loop to feed live engine peaks into the UI meters."""
@@ -242,6 +256,13 @@ class TimelineViewFrame(ctk.CTkFrame):
             self.sound_board.set_active_track(self.tracks[track_idx])
         else:
             self.sound_board.set_active_track(None)
+
+    def _on_sidebar_track_updated(self):
+        """Syncs TrackSidebar Name/Mute edits into SoundBoardPanel channel strips and redraws clips."""
+        if hasattr(self, "sound_board"):
+            for idx, track in enumerate(self.tracks):
+                self.sound_board.sync_track_to_channel(idx, track.name, track.muted)
+        self._redraw_all_clips()
 
     def _push_undo_state(self):
         state_snapshot = []

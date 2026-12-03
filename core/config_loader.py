@@ -2,6 +2,21 @@ import os
 import json
 from typing import Dict, Any
 
+NUMPAD_3X3_KEYS = [
+    # Bank A: NumLock ON (7-8-9 / 4-5-6 / 1-2-3)
+    "kp_7", "kp_8", "kp_9", "kp_4", "kp_5", "kp_6", "kp_1", "kp_2", "kp_3",
+    # Bank B: NumLock OFF (Home-Up-PgUp / Left-Clear(5)-Right / End-Down-PgDn)
+    "home", "up", "prior", "left", "clear", "right", "end", "down", "next",
+]
+
+QWERTY_36_KEYS = [
+    "q", "w", "e", "a", "s", "d", "z", "x", "c",
+    "r", "t", "y", "f", "g", "h", "v", "b", "n",
+    "u", "i", "o", "j", "k", "l", "m", ",", ".",
+    "1", "2", "3", "4", "5", "6", "7", "8", "9",
+]
+
+
 class ConfigLoader:
     """
     Utility class to load, update, and save user-defined Numpad macro 
@@ -26,19 +41,12 @@ class ConfigLoader:
             }
             changed = True
 
-        full_keys = [
-            "q", "w", "e", "a", "s", "d", "z", "x", "c",
-            "r", "t", "y", "f", "g", "h", "v", "b", "n",
-            "u", "i", "o", "j", "k", "l", "m", ",", ".",
-            "1", "2", "3", "4", "5", "6", "7", "8", "9"
-        ]
-        
         if "hotkey_board" not in self.data:
             slots = {}
             for i in range(36):
                 slots[f"slot_{i}"] = {
                     "label": f"Pad {i + 1}",
-                    "hotkey": full_keys[i],
+                    "hotkey": QWERTY_36_KEYS[i],
                     "sample": "",
                     "base_sample": "",
                     "pitch": 0.0,
@@ -65,7 +73,7 @@ class ConfigLoader:
                 if f"slot_{i}" not in slots:
                     slots[f"slot_{i}"] = {
                         "label": f"Pad {i + 1}",
-                        "hotkey": full_keys[i],
+                        "hotkey": QWERTY_36_KEYS[i],
                         "sample": "",
                         "base_sample": "",
                         "pitch": 0.0,
