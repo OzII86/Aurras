@@ -1,6 +1,7 @@
 import os
 import json
 from typing import Dict, Any
+from core.keyboard_layout import PHYSICAL_36_KEYS as QWERTY_36_KEYS
 
 NUMPAD_3X3_KEYS = [
     # Bank A: NumLock ON (7-8-9 / 4-5-6 / 1-2-3)
@@ -8,14 +9,6 @@ NUMPAD_3X3_KEYS = [
     # Bank B: NumLock OFF (Home-Up-PgUp / Left-Clear(5)-Right / End-Down-PgDn)
     "home", "up", "prior", "left", "clear", "right", "end", "down", "next",
 ]
-
-QWERTY_36_KEYS = [
-    "q", "w", "e", "a", "s", "d", "z", "x", "c",
-    "r", "t", "y", "f", "g", "h", "v", "b", "n",
-    "u", "i", "o", "j", "k", "l", "m", ",", ".",
-    "1", "2", "3", "4", "5", "6", "7", "8", "9",
-]
-
 
 class ConfigLoader:
     """

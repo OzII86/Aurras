@@ -11,7 +11,7 @@ DB_PATH = os.path.join("config", "aurras_vault.db")
 ADMIN_MASTER_KEY = "AURRAS-ADMIN-MASTER-2026"
 _KEY_SIGNING_SECRET = b"Aurras-Studio-Offline-Entitlement-Salt-2026"
 
-ALL_GRID_MODES = ["3x3", "3x6", "3x9", "Full (36)"]
+ALL_GRID_MODES = ["3x3", "Full (36)"]
 
 DEMO_INCLUDED_PACKS = {
     "Starter_Pack",

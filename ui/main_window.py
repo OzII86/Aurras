@@ -62,6 +62,9 @@ class MainWindow(ctk.CTk):
         os.makedirs(os.path.join(os.getcwd(), "assets", "temp", "mic"), exist_ok=True)
         os.makedirs(os.path.join(os.getcwd(), "assets", "temp", "mix"), exist_ok=True)
         os.makedirs(os.path.join(os.getcwd(), "assets", "temp", "trimmed"), exist_ok=True)
+        os.makedirs(os.path.join(os.getcwd(), "assets", "temp", "beats"), exist_ok=True)
+        self.audio_engine.clean_temp_directory()
+        self.protocol("WM_DELETE_WINDOW", self.menu_exit)
 
         self._build_top_menu()
 
@@ -433,7 +436,27 @@ class MainWindow(ctk.CTk):
         ctk.CTkLabel(settings_win, text="Hotkey mapping and theme configs configured via JSON.", text_color="gray").pack(pady=10)
 
     def menu_exit(self):
-        if messagebox.askyesno("Exit Aurras", "Are you sure you want to exit? Any unsaved work will be lost."):
+        temp_beats_dir = os.path.join(os.getcwd(), "assets", "temp", "beats")
+        unsaved_beats = [
+            f for f in os.listdir(temp_beats_dir)
+            if os.path.isfile(os.path.join(temp_beats_dir, f)) and f.lower().endswith(".wav")
+        ] if os.path.isdir(temp_beats_dir) else []
+
+        if unsaved_beats:
+            choice = messagebox.askyesnocancel(
+                "Unsaved Tweaked Pad Audio",
+                f"You have {len(unsaved_beats)} tweaked pad audio file(s) in temporary storage:\n"
+                f"• {', '.join(unsaved_beats[:5])}\n\n"
+                f"Save them permanently to Vault/Presets/Beats/ before closing?\n"
+                f"(Choosing 'No' will purge them permanently.)",
+                parent=self
+            )
+            if choice is None:
+                return
+            if choice is True and hasattr(self, "hotkey_board"):
+                self.hotkey_board.controller_promote_all_temp_tweaks()
+
+        if messagebox.askyesno("Exit Aurras", "Are you sure you want to exit? Any unsaved timeline work will be lost."):
             self.audio_engine.clean_temp_directory()
             self.destroy()
 

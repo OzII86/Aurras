@@ -4,6 +4,7 @@ from tkinter import filedialog, messagebox, simpledialog
 import customtkinter as ctk
 from typing import Callable, Optional
 from core.config_loader import ConfigLoader, NUMPAD_3X3_KEYS, QWERTY_36_KEYS
+from core.keyboard_layout import KeyboardLayoutEngine
 from core.beat_engine import BeatEngine
 from core.auth_manager import AuthManager
 
@@ -12,7 +13,7 @@ class HotkeyBoard(ctk.CTkFrame):
     """
     MPC-style Beat Pad Matrix powered by the standalone BeatEngine.
     Separates the 3x3 Dual-Bank Numpad Controller (NumLock ON/OFF) from the
-    36-Key QWERTY Matrix & Text-to-Song Sequencer Controller.
+    36-Key Staggered Physical QWERTY Matrix & Text-to-Song Sequencer Controller.
     """
 
     def __init__(
@@ -29,10 +30,14 @@ class HotkeyBoard(ctk.CTkFrame):
         self.on_export_to_sequencer = on_export_to_sequencer
         self.config_loader = config_loader if config_loader else ConfigLoader("config/num_mapping.json")
         self.auth_manager = auth_manager if auth_manager else AuthManager()
+        self.keyboard_engine = KeyboardLayoutEngine()
+
         self.selected_button_index: int = 0
         self.board_config = self.config_loader.get_hotkey_board_config()
         self.slots_data = self.board_config.get("slots", {})
-        self.grid_mode: str = self.board_config.get("grid_mode", "3x3")
+
+        saved_mode = self.board_config.get("grid_mode", "3x3")
+        self.grid_mode: str = saved_mode if saved_mode in ("3x3", "Full (36)") else "3x3"
         self.numlock_bank_b: bool = False
         self.numlock_badge_btn: Optional[ctk.CTkButton] = None
         self.beat_pos_lbl: Optional[ctk.CTkLabel] = None
@@ -223,10 +228,10 @@ class HotkeyBoard(ctk.CTkFrame):
 
         ctk.CTkLabel(bottom_row, text="Grid:", font=("Arial", 11, "bold"), text_color="cyan").pack(side="left", padx=(6, 4))
         self.grid_mode_menu = ctk.CTkOptionMenu(
-            bottom_row, values=["3x3", "3x6", "3x9", "Full (36)"],
+            bottom_row, values=["3x3", "Full (36)"],
             width=95, height=24, fg_color="#2b4c7e", command=self.controller_change_grid_mode
         )
-        self.grid_mode_menu.set(self.grid_mode if self.grid_mode in ["3x3", "3x6", "3x9", "Full (36)"] else "3x3")
+        self.grid_mode_menu.set(self.grid_mode)
         self.grid_mode_menu.pack(side="left", padx=4)
 
         self.numlock_badge_btn = ctk.CTkButton(
@@ -248,16 +253,12 @@ class HotkeyBoard(ctk.CTkFrame):
         ).pack(side="right", padx=6)
 
     # =========================================================================
-    # 2. DYNAMIC PAD MATRIX, PAD INSPECTOR & TEXT SONG COMPOSER
+    # 2. DYNAMIC PAD MATRIX (3x3 NUMPAD & STAGGERED FULL-36 KEYBOARD), INSPECTOR & COMPOSER
     # =========================================================================
 
     def _get_grid_dimensions(self) -> tuple[int, int, int]:
         """Returns (rows, cols, total_pads) for the active grid_mode."""
-        if self.grid_mode == "3x6":
-            return 3, 6, 18
-        elif self.grid_mode == "3x9":
-            return 3, 9, 27
-        elif self.grid_mode == "Full (36)":
+        if self.grid_mode == "Full (36)":
             return 4, 9, 36
         return 3, 3, 9
 
@@ -268,13 +269,40 @@ class HotkeyBoard(ctk.CTkFrame):
         self.grid_frame = ctk.CTkFrame(self, fg_color="transparent")
         self.grid_frame.grid(row=1, column=0, sticky="nsew", padx=10, pady=(4, 4))
 
-        rows, cols, total_pads = self._get_grid_dimensions()
-        btn_font_size = 13 if cols <= 3 else (11 if cols <= 6 else 10)
-        btn_height = 100 if rows <= 3 and cols <= 3 else 72
-
-        slot_offset = 9 if (self.grid_mode == "3x3" and self.numlock_bank_b) else 0
-
         self.buttons = []
+
+        if self.grid_mode == "Full (36)":
+            # Staggered 4-row physical QWERTY keyboard layout via standalone KeyboardLayoutEngine
+            stagger_px = [0, 18, 34, 52]
+            for r_idx, row_specs in enumerate(self.keyboard_engine.get_rows()):
+                row_frame = ctk.CTkFrame(self.grid_frame, fg_color="transparent")
+                row_frame.pack(fill="both", expand=True, padx=(stagger_px[r_idx], 0), pady=3)
+
+                for spec in row_specs:
+                    actual_slot = spec.slot_idx
+                    is_home_bump = spec.key in ("f", "j")
+                    btn = ctk.CTkButton(
+                        row_frame,
+                        text="",
+                        font=("Arial", 10, "bold"),
+                        height=72,
+                        corner_radius=8,
+                        border_width=2,
+                        border_color="#556677" if is_home_bump else "#333333",
+                        fg_color="#222222",
+                        hover_color="#2d4a77",
+                        command=lambda idx=actual_slot: self.controller_trigger_slot(idx)
+                    )
+                    btn.pack(side="left", fill="both", expand=True, padx=3)
+                    btn.bind("<Button-3>", lambda e, idx=actual_slot: self.controller_select_slot(idx))
+                    self.buttons.append(btn)
+                    self._refresh_pad_button_text(actual_slot)
+            return
+
+        # Standard 3x3 Numpad Matrix (Bank A = 0..8, Bank B = 9..17)
+        rows, cols, total_pads = self._get_grid_dimensions()
+        slot_offset = 9 if self.numlock_bank_b else 0
+
         for i in range(total_pads):
             actual_slot = i + slot_offset
             row = i // cols
@@ -283,8 +311,8 @@ class HotkeyBoard(ctk.CTkFrame):
             btn = ctk.CTkButton(
                 self.grid_frame,
                 text="",
-                font=("Arial", btn_font_size, "bold"),
-                height=btn_height,
+                font=("Arial", 13, "bold"),
+                height=100,
                 corner_radius=8,
                 border_width=2,
                 border_color="#333333",
@@ -317,7 +345,7 @@ class HotkeyBoard(ctk.CTkFrame):
     def _apply_numlock_bank_ui(self):
         if self.numlock_badge_btn is not None:
             if self.grid_mode != "3x3":
-                self.numlock_badge_btn.configure(text="🔤 QWERTY Letter Grid", fg_color="#2b4c7e")
+                self.numlock_badge_btn.configure(text="⌨ Physical 36 Keyboard", fg_color="#2b4c7e")
             elif self.numlock_bank_b:
                 self.numlock_badge_btn.configure(text="🔢 NumLock: OFF (Bank B)", fg_color="#6b4c1e")
             else:
@@ -328,7 +356,9 @@ class HotkeyBoard(ctk.CTkFrame):
             self.controller_select_slot(slot_offset)
 
     def controller_change_grid_mode(self, new_mode: str):
-        """Rebuilds the pad matrix for 3x3, 3x6, 3x9, or Full (36) and updates the Inspector dropdown."""
+        """Switches cleanly between 3x3 Numpad mode and Staggered Full (36) Keyboard mode."""
+        if new_mode not in ("3x3", "Full (36)"):
+            new_mode = "3x3"
         self.grid_mode = new_mode
         self.config_loader.data["hotkey_board"]["grid_mode"] = new_mode
         self.config_loader.save_config()
@@ -337,7 +367,7 @@ class HotkeyBoard(ctk.CTkFrame):
             self.numlock_bank_b = False
         if self.numlock_badge_btn is not None:
             if new_mode != "3x3":
-                self.numlock_badge_btn.configure(text="🔤 QWERTY Letter Grid", fg_color="#2b4c7e")
+                self.numlock_badge_btn.configure(text="⌨ Physical 36 Keyboard", fg_color="#2b4c7e")
             else:
                 self.numlock_bank_b = not self._is_os_numlock_on()
                 self.numlock_badge_btn.configure(
@@ -379,12 +409,12 @@ class HotkeyBoard(ctk.CTkFrame):
             command=lambda val: self.controller_select_slot(int(val.split(" ")[1]) - 1),
             height=24
         )
-        self.slot_selector.pack(fill="x", padx=15, pady=(0, 8))
+        self.slot_selector.pack(fill="x", padx=15, pady=(0, 6))
 
         # 1. Audio Sample File Browser
         ctk.CTkLabel(self.editor_frame, text="Instrument / Sample File:", font=("Arial", 11, "bold")).pack(anchor="w", padx=15)
         sample_row = ctk.CTkFrame(self.editor_frame, fg_color="transparent")
-        sample_row.pack(fill="x", padx=15, pady=(2, 6))
+        sample_row.pack(fill="x", padx=15, pady=(2, 4))
 
         self.sample_entry = ctk.CTkEntry(sample_row, placeholder_text="No audio sample loaded...", height=24)
         self.sample_entry.pack(side="left", fill="x", expand=True, padx=(0, 6))
@@ -394,17 +424,23 @@ class HotkeyBoard(ctk.CTkFrame):
             command=self.controller_browse_sample
         ).pack(side="right")
 
-        # 2. Button Label
-        ctk.CTkLabel(self.editor_frame, text="Pad Label:", font=("Arial", 11)).pack(anchor="w", padx=15)
-        self.label_entry = ctk.CTkEntry(self.editor_frame, placeholder_text="e.g., 808 Kick, Snare, Synth Chord", height=24)
-        self.label_entry.pack(fill="x", padx=15, pady=(2, 6))
+        # 2. Button Label & Hotkey Keybind
+        meta_row = ctk.CTkFrame(self.editor_frame, fg_color="transparent")
+        meta_row.pack(fill="x", padx=15, pady=(2, 4))
 
-        # 3. Hotkey Keybind
-        ctk.CTkLabel(self.editor_frame, text="Keyboard Hotkey:", font=("Arial", 11)).pack(anchor="w", padx=15)
-        self.hotkey_entry = ctk.CTkEntry(self.editor_frame, placeholder_text="e.g., kp_7 or q", height=24)
-        self.hotkey_entry.pack(fill="x", padx=15, pady=(2, 6))
+        lbl_col = ctk.CTkFrame(meta_row, fg_color="transparent")
+        lbl_col.pack(side="left", fill="x", expand=True, padx=(0, 4))
+        ctk.CTkLabel(lbl_col, text="Pad Label:", font=("Arial", 10)).pack(anchor="w")
+        self.label_entry = ctk.CTkEntry(lbl_col, placeholder_text="808 Kick", height=24)
+        self.label_entry.pack(fill="x")
 
-        # 4. Pitch Shift Slider (-12 to +12 Semitones)
+        key_col = ctk.CTkFrame(meta_row, fg_color="transparent", width=95)
+        key_col.pack(side="right")
+        ctk.CTkLabel(key_col, text="Hotkey:", font=("Arial", 10)).pack(anchor="w")
+        self.hotkey_entry = ctk.CTkEntry(key_col, placeholder_text="kp_7 / q", width=95, height=24)
+        self.hotkey_entry.pack(fill="x")
+
+        # 3. Pitch Shift Slider (-12 to +12 Semitones)
         self.pitch_lbl = ctk.CTkLabel(self.editor_frame, text="Pitch Shift: 0.0 st", font=("Arial", 11))
         self.pitch_lbl.pack(anchor="w", padx=15)
         self.pitch_slider = ctk.CTkSlider(
@@ -412,17 +448,26 @@ class HotkeyBoard(ctk.CTkFrame):
             command=lambda val: self.pitch_lbl.configure(text=f"Pitch Shift: {float(val):+.1f} st")
         )
         self.pitch_slider.set(0)
-        self.pitch_slider.pack(fill="x", padx=15, pady=(2, 6))
+        self.pitch_slider.pack(fill="x", padx=15, pady=(1, 4))
 
-        # 5. Bass & Treble Tone Sliders (-12 to +12 dB)
-        self.bass_lbl = ctk.CTkLabel(self.editor_frame, text="Bass EQ: +0 dB", font=("Arial", 11))
-        self.bass_lbl.pack(anchor="w", padx=15)
+        # 4. Bass & Treble Tone Sliders + Dedicated Reset EQ Button
+        eq_hdr = ctk.CTkFrame(self.editor_frame, fg_color="transparent")
+        eq_hdr.pack(fill="x", padx=15, pady=(2, 0))
+        self.bass_lbl = ctk.CTkLabel(eq_hdr, text="Bass EQ: +0 dB", font=("Arial", 11))
+        self.bass_lbl.pack(side="left")
+
+        ctk.CTkButton(
+            eq_hdr, text="↺ Reset EQ", width=78, height=20,
+            fg_color="#3b3b58", hover_color="#52527a", font=("Arial", 10, "bold"),
+            command=self.controller_reset_slot_eq
+        ).pack(side="right")
+
         self.bass_slider = ctk.CTkSlider(
             self.editor_frame, from_=-12, to=12, number_of_steps=24,
             command=lambda val: self.bass_lbl.configure(text=f"Bass EQ: {int(val):+d} dB")
         )
         self.bass_slider.set(0)
-        self.bass_slider.pack(fill="x", padx=15, pady=(2, 6))
+        self.bass_slider.pack(fill="x", padx=15, pady=(1, 4))
 
         self.treble_lbl = ctk.CTkLabel(self.editor_frame, text="Treble EQ: +0 dB", font=("Arial", 11))
         self.treble_lbl.pack(anchor="w", padx=15)
@@ -431,9 +476,9 @@ class HotkeyBoard(ctk.CTkFrame):
             command=lambda val: self.treble_lbl.configure(text=f"Treble EQ: {int(val):+d} dB")
         )
         self.treble_slider.set(0)
-        self.treble_slider.pack(fill="x", padx=15, pady=(2, 6))
+        self.treble_slider.pack(fill="x", padx=15, pady=(1, 4))
 
-        # 6. Pad Level / Volume Slider (0% to 150%)
+        # 5. Pad Level / Volume Slider (0% to 150%)
         self.vol_lbl = ctk.CTkLabel(self.editor_frame, text="Pad Volume: 100%", font=("Arial", 11))
         self.vol_lbl.pack(anchor="w", padx=15)
         self.vol_slider = ctk.CTkSlider(
@@ -441,48 +486,64 @@ class HotkeyBoard(ctk.CTkFrame):
             command=lambda val: self.vol_lbl.configure(text=f"Pad Volume: {int(val)}%")
         )
         self.vol_slider.set(100)
-        self.vol_slider.pack(fill="x", padx=15, pady=(2, 6))
+        self.vol_slider.pack(fill="x", padx=15, pady=(1, 4))
 
-        # 7. Choke / Cut Self Switch
+        # 6. Choke / Cut Self Switch
         self.choke_switch = ctk.CTkSwitch(
             self.editor_frame, text="Cut Self on Retrigger (808 / Hi-Hat)", font=("Arial", 11)
         )
-        self.choke_switch.pack(anchor="w", padx=15, pady=(4, 8))
+        self.choke_switch.pack(anchor="w", padx=15, pady=(2, 4))
 
-        # Action Buttons + Live Stretch Timer
+        # 7. Action Buttons + Scoped Riff Stretch Slider
         btn_row = ctk.CTkFrame(self.editor_frame, fg_color="transparent")
-        btn_row.pack(side="bottom", fill="x", padx=15, pady=10)
+        btn_row.pack(side="bottom", fill="x", padx=15, pady=8)
 
         top_btn_row = ctk.CTkFrame(btn_row, fg_color="transparent")
-        top_btn_row.pack(fill="x", pady=(0, 6))
+        top_btn_row.pack(fill="x", pady=(0, 4))
 
         ctk.CTkButton(
-            top_btn_row, text="🔊 Test Pad", fg_color="#333333", hover_color="#444444", height=28,
+            top_btn_row, text="🔊 Test Pad", fg_color="#333333", hover_color="#444444", height=26,
             command=lambda: self.controller_trigger_slot(self.selected_button_index)
         ).pack(side="left", fill="x", expand=True, padx=(0, 4))
 
         ctk.CTkButton(
-            top_btn_row, text="↺ Reset Tweaks", fg_color="#4a2c2c", hover_color="#6e3b3b", height=28,
+            top_btn_row, text="↺ Reset All", fg_color="#4a2c2c", hover_color="#6e3b3b", height=26,
             command=self.controller_reset_slot_tweaks
         ).pack(side="right", fill="x", expand=True, padx=(4, 0))
 
         self.save_config_btn = ctk.CTkButton(
-            btn_row, text="✔ Apply & Bake Preset Audio",
+            btn_row, text="✔ Apply & Bake Temp Audio",
             command=self.controller_save_slot_config,
-            fg_color="teal", hover_color="#006666", height=30, font=("Arial", 12, "bold")
+            fg_color="teal", hover_color="#006666", height=28, font=("Arial", 11, "bold")
         )
-        self.save_config_btn.pack(fill="x")
+        self.save_config_btn.pack(fill="x", pady=(0, 4))
 
-        self.dur_lbl = ctk.CTkLabel(
-            btn_row, text="Live Stretch Timer: Original Length", font=("Arial", 11, "bold"), text_color="#00ffcc"
+        self.promote_vault_btn = ctk.CTkButton(
+            btn_row, text="💾 Save Audio to Vault",
+            command=self.controller_promote_selected_temp_tweak,
+            fg_color="#2b4c7e", hover_color="#3b69ad", height=26, font=("Arial", 11, "bold")
         )
-        self.dur_lbl.pack(anchor="w", pady=(8, 0))
+        self.promote_vault_btn.pack(fill="x", pady=(0, 6))
+
+        # Riff Stretch Slider + Scope Toggle (1 Key vs All Loop Keys)
+        stretch_hdr = ctk.CTkFrame(btn_row, fg_color="transparent")
+        stretch_hdr.pack(fill="x")
+        self.dur_lbl = ctk.CTkLabel(
+            stretch_hdr, text="Riff Stretch: Original", font=("Arial", 10, "bold"), text_color="#00ffcc"
+        )
+        self.dur_lbl.pack(side="left")
+
+        self.stretch_scope_switch = ctk.CTkSwitch(
+            stretch_hdr, text="All Keys", font=("Arial", 10), progress_color="#00ffcc", width=70
+        )
+        self.stretch_scope_switch.pack(side="right")
+
         self.dur_slider = ctk.CTkSlider(
             btn_row, from_=0, to=50, number_of_steps=50,
             command=self._on_duration_slider_move
         )
         self.dur_slider.set(0)
-        self.dur_slider.pack(fill="x", pady=(2, 2))
+        self.dur_slider.pack(fill="x", pady=(2, 0))
 
     def _build_song_composer_bar(self):
         """Constructs the bottom Text-to-Beat Song Composer bar."""
@@ -510,7 +571,7 @@ class HotkeyBoard(ctk.CTkFrame):
             input_row,
             font=("Consolas", 13, "bold"),
             height=32,
-            placeholder_text="Type keys here: e.g.  qez e we e qez qez we -   (qez plays Kick+Hat+Piano together, space steps forward)"
+            placeholder_text="Type keys here: e.g.  13q 3 q3 3 13q 13q q3 -   (grouped keys play together, space steps forward)"
         )
         self.song_script_entry.pack(side="left", fill="x", expand=True, padx=(0, 8))
         init_script = self.board_config.get("song_script", "qez e we e qez qez we e")
@@ -546,6 +607,14 @@ class HotkeyBoard(ctk.CTkFrame):
     def _build_text_to_song_keymap(self) -> dict:
         """Always maps all 36 slots via the QWERTY controller so typed song words work in any grid mode."""
         key_map = {}
+        if self.grid_mode == "3x3":
+            bank_a_tokens = ["7", "8", "9", "4", "5", "6", "1", "2", "3"]
+            bank_b_tokens = ["home", "up", "pgup", "left", "clear", "right", "end", "down", "pgdn"]
+            for i in range(9):
+                key_map[bank_a_tokens[i]] = self._get_slot_dict(i)
+                key_map[bank_b_tokens[i]] = self._get_slot_dict(9 + i)
+            return key_map
+
         for i in range(36):
             info = self._get_slot_dict(i)
             k = self._get_qwerty_36_key(i)
@@ -611,7 +680,7 @@ class HotkeyBoard(ctk.CTkFrame):
         return ""
 
     def _get_qwerty_36_key(self, slot_idx: int) -> str:
-        """Controller 2: Dedicated 36-key QWERTY binding for expanded grids & Text-to-Song."""
+        """Controller 2: Dedicated 36-key QWERTY binding for Full (36) grid & Text-to-Song."""
         info = self.slots_data.get(f"slot_{slot_idx}", {})
         custom = info.get("hotkey", "").strip().lower()
         if custom and custom not in NUMPAD_3X3_KEYS:
@@ -625,23 +694,34 @@ class HotkeyBoard(ctk.CTkFrame):
         return self._get_qwerty_36_key(slot_idx)
 
     def _on_duration_slider_move(self, val):
+        """Stretches sample duration ('riff' elongation) for 1 selected pad or all loop pads."""
         sec = int(val) / 10.0
         idx = self.selected_button_index
-        info = self._get_slot_dict(idx)
-        sample_path = info.get("sample", "")
+        scope_all = bool(self.stretch_scope_switch.get() == 1)
 
         if sec <= 0.05:
-            self.dur_lbl.configure(text="Live Stretch Timer: Original Length")
+            self.dur_lbl.configure(text="Riff Stretch: Original")
         else:
-            self.dur_lbl.configure(text=f"Live Stretch Timer: {sec:.1f}s (Live)")
+            scope_tag = "All Keys" if scope_all else f"Pad {idx + 1}"
+            self.dur_lbl.configure(text=f"Riff Stretch: {sec:.1f}s ({scope_tag})")
 
-        if sample_path and os.path.exists(sample_path):
-            self.beat_engine.live_stretch_pad_sample(sample_path, sec)
+        self.beat_engine.apply_riff_stretch_to_loop(
+            target_duration=sec,
+            scope_all_pads=scope_all,
+            selected_slot_idx=idx,
+            slot_configs=self.slots_data
+        )
 
-        self.config_loader.data["hotkey_board"]["slots"][f"slot_{idx}"]["duration"] = float(sec)
+        target_indices = range(36) if scope_all else [idx]
+        slots_cfg = self.config_loader.data["hotkey_board"].setdefault("slots", {})
+        for s_idx in target_indices:
+            if f"slot_{s_idx}" in slots_cfg:
+                slots_cfg[f"slot_{s_idx}"]["duration"] = float(sec)
         self.config_loader.save_config()
         self.slots_data = self.config_loader.get_hotkey_board_config().get("slots", {})
-        self._refresh_pad_button_text(idx)
+
+        for s_idx in target_indices:
+            self._refresh_pad_button_text(s_idx)
 
     def _get_slot_dict(self, index: int) -> dict:
         default_key = QWERTY_36_KEYS[index] if index < len(QWERTY_36_KEYS) else ""
@@ -713,22 +793,15 @@ class HotkeyBoard(ctk.CTkFrame):
 
     def _get_active_packs_root(self) -> tuple[str, str, int]:
         """Returns (abs_packs_root, grid_folder_name, total_pads) for the current grid_mode."""
-        mode_map = {
-            "3x3": ("3x3", 9),
-            "3x6": ("3x6", 18),
-            "3x9": ("3x9", 27),
-            "Full (36)": ("Full_36", 36),
-        }
-        grid_folder, total_pads = mode_map.get(self.grid_mode, ("3x3", 9))
+        if self.grid_mode == "Full (36)":
+            grid_folder, total_pads = "Full_36", 36
+        else:
+            grid_folder, total_pads = "3x3", 9
         packs_root = os.path.join(os.getcwd(), "Vault", "Presets", grid_folder, "Packs")
         os.makedirs(packs_root, exist_ok=True)
         return packs_root, grid_folder, total_pads
 
     def _auto_build_manifest_for_manual_folder(self, pack_name: str, pack_dir: str) -> bool:
-        """
-        If a user manually drops a folder of audio files into Vault/Presets/<grid_dir>/Packs/<pack_name>/,
-        automatically builds a pack_manifest.json mapping up to `total_pads` audio files.
-        """
         valid_exts = (".wav", ".mp3", ".flac", ".ogg")
         audio_files = sorted([
             f for f in os.listdir(pack_dir)
@@ -771,7 +844,6 @@ class HotkeyBoard(ctk.CTkFrame):
         try:
             with open(manifest_path, "w", encoding="utf-8") as f:
                 json.dump(manifest, f, indent=4)
-            print(f"[PackScanner] Auto-indexed manual {self.grid_mode} folder '{pack_name}' ({len(audio_files)} files)")
             return True
         except Exception as e:
             print(f"[PackScanner] Failed to index manual folder '{pack_name}': {e}")
@@ -781,7 +853,6 @@ class HotkeyBoard(ctk.CTkFrame):
         """Scans Vault/Presets/<grid_dir>/Packs/ for built-in and manual packs."""
         packs_root, _, _ = self._get_active_packs_root()
 
-        # Sync packs owned by the currently logged-in user (or Starter_Pack if signed out)
         try:
             from core.pack_generator import build_all_expansion_packs
             tier_status = self.auth_manager.get_tier_status()
@@ -799,7 +870,6 @@ class HotkeyBoard(ctk.CTkFrame):
             if os.path.isdir(pack_dir):
                 found.append(entry)
 
-        # Append locked expansion packs from the plugin registry with a lock badge
         try:
             from core.pack_generator import discover_pack_plugins
             tier_status = self.auth_manager.get_tier_status()
@@ -814,7 +884,6 @@ class HotkeyBoard(ctk.CTkFrame):
         return ["Select Pack..."] + found
 
     def controller_refresh_packs(self):
-        """Re-scans Vault/Presets/Packs/ for newly added manual folders and updates the dropdown."""
         current = self.pack_menu.get()
         updated = self._discover_installed_packs()
         self.pack_menu.configure(values=updated)
@@ -824,11 +893,6 @@ class HotkeyBoard(ctk.CTkFrame):
             self.pack_menu.set("Select Pack...")
 
     def controller_open_account_dialog(self):
-        """
-        Opens the Account modal:
-        - When signed out: Sign In / Create Account form.
-        - When signed in: Session summary, Sign Out button, and (if Admin) the Admin Key Generator.
-        """
         if self.auth_manager.current_user:
             tier_status = self.auth_manager.get_tier_status()
             is_admin = self.auth_manager.is_admin
@@ -856,7 +920,6 @@ class HotkeyBoard(ctk.CTkFrame):
             ).pack(pady=(0, 8))
 
             if is_admin:
-                # --- ADMIN KEY GENERATOR PANEL ---
                 admin_box = ctk.CTkFrame(win, fg_color="#1c1c28", corner_radius=8, border_width=1, border_color="#8f6628")
                 admin_box.pack(fill="x", padx=16, pady=(4, 10))
 
@@ -870,7 +933,6 @@ class HotkeyBoard(ctk.CTkFrame):
                 from core.pack_generator import discover_pack_plugins
                 pack_names = [p for p in discover_pack_plugins().keys() if p != "Starter_Pack"] or ["808_Sub_Beats"]
 
-                # Row 1: Key Type Selector
                 type_row = ctk.CTkFrame(admin_box, fg_color="transparent")
                 type_row.pack(fill="x", padx=12, pady=4)
                 ctk.CTkLabel(type_row, text="License Type:", width=95, anchor="w", font=("Arial", 11)).pack(side="left")
@@ -883,7 +945,6 @@ class HotkeyBoard(ctk.CTkFrame):
                 key_type_menu.set("Individual Pack")
                 key_type_menu.pack(side="right")
 
-                # Row 2: Pack Selector (used for Individual Pack)
                 pack_row = ctk.CTkFrame(admin_box, fg_color="transparent")
                 pack_row.pack(fill="x", padx=12, pady=4)
                 ctk.CTkLabel(pack_row, text="Target Pack:", width=95, anchor="w", font=("Arial", 11)).pack(side="left")
@@ -891,7 +952,6 @@ class HotkeyBoard(ctk.CTkFrame):
                 target_pack_menu.set(pack_names[0])
                 target_pack_menu.pack(side="right")
 
-                # Row 3: Customer Username & Sub Nonce (used for Sub / Lifetime)
                 user_row = ctk.CTkFrame(admin_box, fg_color="transparent")
                 user_row.pack(fill="x", padx=12, pady=4)
                 ctk.CTkLabel(user_row, text="Customer User:", width=95, anchor="w", font=("Arial", 11)).pack(side="left")
@@ -903,7 +963,6 @@ class HotkeyBoard(ctk.CTkFrame):
                 nonce_entry.insert(0, "M01")
                 nonce_entry.pack(side="right")
 
-                # Output Key Display Box
                 generated_key_entry = ctk.CTkEntry(
                     admin_box,
                     font=("Consolas", 12, "bold"),
@@ -962,7 +1021,6 @@ class HotkeyBoard(ctk.CTkFrame):
             ctk.CTkButton(btn_footer, text="Close", width=110, fg_color="#333333", hover_color="#444444", command=win.destroy).pack(side="right")
             return
 
-        # --- SIGNED-OUT LOGIN / REGISTER DIALOG ---
         win = ctk.CTkToplevel(self)
         win.title("Aurras Account Sign In")
         win.geometry("340x240")
@@ -997,7 +1055,6 @@ class HotkeyBoard(ctk.CTkFrame):
         ctk.CTkButton(btn_row, text="Create Account", width=120, fg_color="#006655", command=lambda: _handle_auth(True)).pack(side="left", padx=6)
 
     def controller_redeem_product_key(self):
-        """Prompts for a Sound Pack Product Key or Admin Master Key and saves it to the active account."""
         if not self.auth_manager.current_user:
             messagebox.showinfo("Sign In Required", "Please sign in or create an account first so your key is saved automatically.", parent=self)
             self.controller_open_account_dialog()
@@ -1025,12 +1082,7 @@ class HotkeyBoard(ctk.CTkFrame):
             messagebox.showerror("Invalid Key", msg, parent=self)
 
     def controller_browse_and_load_pack_folder(self):
-        """
-        Opens a folder dialog to load a Sound Pack directory.
-        If an external folder of audio files is chosen, imports it into Vault/Presets/<grid_dir>/Packs/
-        and auto-generates its pack_manifest.json before loading.
-        """
-        packs_root, grid_folder, _ = self._get_active_packs_root()
+        packs_root, _, _ = self._get_active_packs_root()
         selected_dir = filedialog.askdirectory(
             title=f"Select Sound Pack Folder to Load ({self.grid_mode})",
             initialdir=packs_root
@@ -1042,7 +1094,6 @@ class HotkeyBoard(ctk.CTkFrame):
         pack_name = re.sub(r"[^a-zA-Z0-9_\-]", "", raw_folder_name.replace(" ", "_")) or "Imported_Pack"
         target_pack_dir = os.path.join(packs_root, pack_name)
 
-        # If user selected a folder outside Vault/Presets/<grid_dir>/Packs/, import its files into the Vault
         if os.path.abspath(selected_dir) != os.path.abspath(target_pack_dir):
             os.makedirs(target_pack_dir, exist_ok=True)
             valid_exts = (".wav", ".mp3", ".flac", ".ogg", ".json")
@@ -1056,7 +1107,6 @@ class HotkeyBoard(ctk.CTkFrame):
                         except Exception as e:
                             print(f"[PackImport] Warning copying {item}: {e}")
 
-        # Ensure a valid pack_manifest.json exists (or auto-build one from the folder's audio files)
         manifest_path = os.path.join(target_pack_dir, "pack_manifest.json")
         if not os.path.isfile(manifest_path):
             built = self._auto_build_manifest_for_manual_folder(pack_name, target_pack_dir)
@@ -1068,14 +1118,12 @@ class HotkeyBoard(ctk.CTkFrame):
                 )
                 return
 
-        # Refresh dropdown, select the loaded pack, and load all pads
         updated_packs = self._discover_installed_packs()
         self.pack_menu.configure(values=updated_packs)
         self.pack_menu.set(pack_name)
         self.controller_load_sound_pack(pack_name)
 
     def controller_load_sound_pack(self, pack_name: str):
-        """Loads all pad instruments (9, 18, 27, or 36) and BPM from the active grid's expansion pack."""
         if not pack_name or pack_name == "Select Pack...":
             return
 
@@ -1102,7 +1150,16 @@ class HotkeyBoard(ctk.CTkFrame):
 
         pack_name = clean_name
         packs_root, _, total_pads = self._get_active_packs_root()
-        pack_dir = os.path.join(packs_root, pack_name)
+        # In 3x3 Dual-Bank mode, pull from Full_36 if available so Bank A (0..8) and Bank B (9..17) both get full kits
+        if self.grid_mode == "3x3":
+            full_pack_dir = os.path.join(os.getcwd(), "Vault", "Presets", "Full_36", "Packs", pack_name)
+            if os.path.isdir(full_pack_dir):
+                pack_dir = full_pack_dir
+                total_pads = 18
+            else:
+                pack_dir = os.path.join(packs_root, pack_name)
+        else:
+            pack_dir = os.path.join(packs_root, pack_name)
         manifest_path = os.path.join(pack_dir, "pack_manifest.json")
 
         if not os.path.isfile(manifest_path):
@@ -1124,11 +1181,10 @@ class HotkeyBoard(ctk.CTkFrame):
             pack_slots = manifest.get("slots", {})
             for i in range(total_pads):
                 s = pack_slots.get(f"slot_{i}", {})
-                existing_info = self._get_slot_dict(i)
                 self.config_loader.update_hotkey_slot(
                     slot_idx=i,
                     label=s.get("label", f"Pad {i + 1}"),
-                    hotkey=s.get("hotkey") or existing_info.get("hotkey", ""),
+                    hotkey=QWERTY_36_KEYS[i],
                     sample_path=s.get("sample", ""),
                     base_sample=s.get("base_sample", s.get("sample", "")),
                     pitch=float(s.get("pitch", 0.0)),
@@ -1148,7 +1204,6 @@ class HotkeyBoard(ctk.CTkFrame):
             messagebox.showerror("Pack Load Error", f"Failed to load pack '{pack_name}':\n{e}", parent=self)
 
     def controller_save_sound_pack(self):
-        """Packages all active pads in the current grid mode into Vault/Presets/<grid_dir>/Packs/<Pack_Name>."""
         raw_name = simpledialog.askstring(
             "Save Sound Pack",
             f"Enter a name for this {self.grid_mode} Sound Pack:",
@@ -1223,7 +1278,7 @@ class HotkeyBoard(ctk.CTkFrame):
             messagebox.showerror("Pack Save Error", f"Failed to save Sound Pack:\n{e}", parent=self)
 
     def controller_select_slot(self, index: int):
-        """Highlights the chosen pad slot and populates the inspector panel."""
+        """Highlights the chosen pad slot and populates the inspector panel without resetting saved EQ/Pitch."""
         self.selected_button_index = index
         self.slot_selector.set(f"Pad {index + 1}")
         self.editor_title.configure(text=f"Pad {index + 1} Inspector")
@@ -1264,15 +1319,10 @@ class HotkeyBoard(ctk.CTkFrame):
         dur_val = float(info.get("duration", 0.0))
         self.dur_slider.set(int(round(dur_val * 10.0)))
         if dur_val > 0.05:
-            self.dur_lbl.configure(text=f"Live Stretch Timer: {dur_val:.1f}s (Live)")
+            scope_tag = "All Keys" if self.stretch_scope_switch.get() == 1 else f"Pad {index + 1}"
+            self.dur_lbl.configure(text=f"Riff Stretch: {dur_val:.1f}s ({scope_tag})")
         else:
-            base_path = info.get("base_sample") or info.get("sample", "")
-            nat_buf = self.beat_engine.load_sample(base_path, 0.0) if base_path else None
-            if nat_buf is not None and len(nat_buf) > 0:
-                nat_sec = len(nat_buf) / float(self.beat_engine.sample_rate)
-                self.dur_lbl.configure(text=f"Live Stretch Timer: Original ({nat_sec:.2f}s)")
-            else:
-                self.dur_lbl.configure(text="Live Stretch Timer: Original Length")
+            self.dur_lbl.configure(text="Riff Stretch: Original")
 
         if info.get("choke", False):
             self.choke_switch.select()
@@ -1299,7 +1349,6 @@ class HotkeyBoard(ctk.CTkFrame):
             self.sample_entry.delete(0, "end")
             self.sample_entry.insert(0, file_path)
 
-            # Reset tone/pitch sliders when loading a fresh base sample
             self.pitch_slider.set(0)
             self.pitch_lbl.configure(text="Pitch Shift: +0.0 st")
             self.bass_slider.set(0)
@@ -1307,7 +1356,7 @@ class HotkeyBoard(ctk.CTkFrame):
             self.treble_slider.set(0)
             self.treble_lbl.configure(text="Treble EQ: +0 dB")
             self.dur_slider.set(0)
-            self.dur_lbl.configure(text="Live Stretch Timer: Original Length")
+            self.dur_lbl.configure(text="Riff Stretch: Original")
 
             current_label = self.label_entry.get().strip()
             if not current_label or current_label.startswith("Pad ") or current_label.startswith("Slot "):
@@ -1317,8 +1366,16 @@ class HotkeyBoard(ctk.CTkFrame):
 
             self.controller_save_slot_config()
 
+    def controller_reset_slot_eq(self):
+        """Resets Bass & Treble EQ sliders to 0 dB while preserving Pitch, Stretch, and Volume."""
+        self.bass_slider.set(0)
+        self.bass_lbl.configure(text="Bass EQ: +0 dB")
+        self.treble_slider.set(0)
+        self.treble_lbl.configure(text="Treble EQ: +0 dB")
+        self.controller_save_slot_config()
+
     def controller_reset_slot_tweaks(self):
-        """Resets Pitch, Bass, Treble, Stretch Timer, and Volume to default and restores the base sample."""
+        """Resets Pitch, Bass, Treble, Riff Stretch, and Volume to default and restores the base sample."""
         idx = self.selected_button_index
         info = self._get_slot_dict(idx)
         base_sample = info.get("base_sample") or info.get("sample", "")
@@ -1337,7 +1394,7 @@ class HotkeyBoard(ctk.CTkFrame):
         self.treble_lbl.configure(text="Treble EQ: +0 dB")
 
         self.dur_slider.set(0)
-        self.dur_lbl.configure(text="Live Stretch Timer: Original Length")
+        self.dur_lbl.configure(text="Riff Stretch: Original")
 
         self.vol_slider.set(100)
         self.vol_lbl.configure(text="Pad Volume: 100%")
@@ -1345,12 +1402,12 @@ class HotkeyBoard(ctk.CTkFrame):
         self.controller_save_slot_config()
 
     def controller_save_slot_config(self):
+        """Bakes Pitch/Bass/Treble into a parameter-named temp WAV in assets/temp/beats/ and persists slider states."""
         idx = self.selected_button_index
         info = self._get_slot_dict(idx)
 
         new_label = self.label_entry.get().strip() or f"Pad {idx + 1}"
         entered_hotkey = self.hotkey_entry.get().strip().lower()
-        # Preserve QWERTY binding for Text-to-Song if the user is currently viewing the 3x3 Numpad controller
         new_hotkey = self._get_qwerty_36_key(idx) if entered_hotkey in NUMPAD_3X3_KEYS else entered_hotkey
         entered_sample = self.sample_entry.get().strip()
 
@@ -1399,6 +1456,59 @@ class HotkeyBoard(ctk.CTkFrame):
 
         self._refresh_pad_button_text(idx)
 
+    def controller_promote_selected_temp_tweak(self):
+        """Moves the selected pad's temp baked audio into Vault/Presets/Beats/ so it persists permanently."""
+        idx = self.selected_button_index
+        info = self._get_slot_dict(idx)
+        cur_sample = info.get("sample", "")
+
+        if not cur_sample or not os.path.exists(cur_sample):
+            messagebox.showwarning("No Audio", "This pad does not have an active audio file to save.", parent=self)
+            return
+
+        promoted_path = self.beat_engine.promote_temp_sample_to_vault(cur_sample)
+        self.sample_entry.delete(0, "end")
+        self.sample_entry.insert(0, promoted_path)
+
+        self.config_loader.update_hotkey_slot(
+            slot_idx=idx,
+            label=info.get("label", f"Pad {idx + 1}"),
+            hotkey=info.get("hotkey", QWERTY_36_KEYS[idx]),
+            sample_path=promoted_path,
+            base_sample=info.get("base_sample") or promoted_path,
+            pitch=float(info.get("pitch", 0.0)),
+            bass=float(info.get("bass", 0.0)),
+            treble=float(info.get("treble", 0.0)),
+            duration=float(info.get("duration", 0.0)),
+            volume=float(info.get("volume", 1.0)),
+            choke=bool(info.get("choke", False))
+        )
+        self.slots_data = self.config_loader.get_hotkey_board_config().get("slots", {})
+        self._refresh_pad_button_text(idx)
+        messagebox.showinfo("Saved to Vault", f"Tweaked pad audio saved permanently to:\n{promoted_path}", parent=self)
+
+    def controller_promote_all_temp_tweaks(self):
+        """Promotes all temp baked pad samples across all 36 slots into Vault/Presets/Beats/ (called on exit if confirmed)."""
+        for idx in range(36):
+            info = self._get_slot_dict(idx)
+            cur_sample = info.get("sample", "")
+            if cur_sample and "assets/temp/beats/" in cur_sample.replace("\\", "/") and os.path.exists(cur_sample):
+                promoted_path = self.beat_engine.promote_temp_sample_to_vault(cur_sample)
+                self.config_loader.update_hotkey_slot(
+                    slot_idx=idx,
+                    label=info.get("label", f"Pad {idx + 1}"),
+                    hotkey=info.get("hotkey", QWERTY_36_KEYS[idx]),
+                    sample_path=promoted_path,
+                    base_sample=info.get("base_sample") or promoted_path,
+                    pitch=float(info.get("pitch", 0.0)),
+                    bass=float(info.get("bass", 0.0)),
+                    treble=float(info.get("treble", 0.0)),
+                    duration=float(info.get("duration", 0.0)),
+                    volume=float(info.get("volume", 1.0)),
+                    choke=bool(info.get("choke", False))
+                )
+        self.slots_data = self.config_loader.get_hotkey_board_config().get("slots", {})
+
     def controller_trigger_slot(self, index: int):
         """Triggers the sample on Pad `index` via BeatEngine and flashes the pad button."""
         self.controller_select_slot(index)
@@ -1409,12 +1519,19 @@ class HotkeyBoard(ctk.CTkFrame):
             self.controller_browse_sample()
             return
 
-        # If 'Capture Pad Hits to Text' is active, always capture the QWERTY key for Text-to-Song
         if hasattr(self, "append_keys_switch") and self.append_keys_switch.get() == 1:
-            bound_key = self._get_qwerty_36_key(index)
+            if self.grid_mode == "3x3" and index < 18:
+                tokens_18 = [
+                    "7", "8", "9", "4", "5", "6", "1", "2", "3",
+                    "[home]", "[up]", "[pgup]", "[left]", "[clear]", "[right]", "[end]", "[down]", "[pgdn]",
+                ]
+                bound_key = tokens_18[index]
+            else:
+                bound_key = self._get_qwerty_36_key(index)
             if bound_key:
                 self.song_script_entry.insert("end", bound_key)
-                self._refresh_live_script_loop()
+                self.config_loader.data["hotkey_board"]["song_script"] = self.song_script_entry.get()
+                self.config_loader.save_config()
 
         fired = self.beat_engine.trigger_pad(
             slot_idx=index,
@@ -1425,13 +1542,25 @@ class HotkeyBoard(ctk.CTkFrame):
         )
 
         if fired:
+            # Lock captured Text-to-Song hits directly into the running loop without overwriting prior beats
+            if (
+                hasattr(self, "append_keys_switch")
+                and self.append_keys_switch.get() == 1
+                and self.beat_engine.is_running
+                and not self.beat_engine.is_recording
+            ):
+                was_rec = self.beat_engine.is_recording
+                self.beat_engine.is_recording = True
+                self.beat_engine.trigger_pad(
+                    slot_idx=index,
+                    file_path=sample_path,
+                    pitch_steps=0.0,
+                    volume=float(info.get("volume", 1.0)),
+                    choke=bool(info.get("choke", False))
+                )
+                self.beat_engine.is_recording = was_rec
+
             is_rec = self.beat_engine.is_recording and self.beat_engine.is_running
-            flash_color = "#cc2222" if is_rec else "#00b894"
-            slot_offset = 9 if (self.grid_mode == "3x3" and self.numlock_bank_b) else 0
-            btn_idx = index - slot_offset
-            if 0 <= btn_idx < len(self.buttons):
-                self.buttons[btn_idx].configure(fg_color=flash_color)
-            self.after(120, lambda idx=index: self._refresh_pad_button_text(idx))
 
     # =========================================================================
     # 4. LOOPER TRANSPORT CONTROLLERS & DUAL-CONTROLLER KEYBOARD HOOKS
@@ -1573,11 +1702,19 @@ class HotkeyBoard(ctk.CTkFrame):
         """Controller 1 Handler: Maps physical Numpad ON (kp_7..3) & OFF (home..next/clear) to Slots 0..17."""
         keycode = getattr(event, "keycode", -1)
 
-        # Bank A (NumLock ON): VK_NUMPAD7..3 or kp_7..kp_3
-        vk_on_map = {103: 0, 104: 1, 105: 2, 100: 3, 101: 4, 102: 5, 97: 6, 98: 7, 99: 8}
-        sym_on_map = {"kp_7": 0, "kp_8": 1, "kp_9": 2, "kp_4": 3, "kp_5": 4, "kp_6": 5, "kp_1": 6, "kp_2": 7, "kp_3": 8}
+        # Top row = 7,8,9 (slots 0,1,2) | Mid row = 4,5,6 (slots 3,4,5) | Bottom row = 1,2,3 (slots 6,7,8)
+        sym_on_map = {
+            "kp_7": 0, "kp_8": 1, "kp_9": 2,
+            "kp_4": 3, "kp_5": 4, "kp_6": 5,
+            "kp_1": 6, "kp_2": 7, "kp_3": 8,
+        }
+        vk_on_map = {
+            103: 0, 104: 1, 105: 2,
+            100: 3, 101: 4, 102: 5,
+            97: 6,  98: 7,  99: 8,
+        }
 
-        # Bank B (NumLock OFF): Home, Up, PgUp, Left, Clear(5), Right, End, Down, PgDn
+        # Bank B (NumLock OFF): Top = Home,Up,PgUp (0,1,2) | Mid = Left,Clear(5),Right (3,4,5) | Bottom = End,Down,PgDn (6,7,8)
         sym_off_map = {
             "home": 0, "kp_home": 0,
             "up": 1, "kp_up": 1,
@@ -1590,8 +1727,8 @@ class HotkeyBoard(ctk.CTkFrame):
             "next": 8, "kp_next": 8,
         }
 
-        if keycode in vk_on_map or pressed_char in sym_on_map:
-            pos = vk_on_map[keycode] if keycode in vk_on_map else sym_on_map[pressed_char]
+        if pressed_char in sym_on_map or keycode in vk_on_map:
+            pos = sym_on_map[pressed_char] if pressed_char in sym_on_map else vk_on_map[keycode]
             if self.numlock_bank_b:
                 self.numlock_bank_b = False
                 self._apply_numlock_bank_ui()
@@ -1604,9 +1741,13 @@ class HotkeyBoard(ctk.CTkFrame):
             self.controller_trigger_slot(9 + pos)
 
     def _handle_qwerty_grid_keypress(self, pressed_char: str):
-        """Controller 2 Handler: Maps full QWERTY keyboard (q..9) to active expanded grid pads."""
-        _, _, total_pads = self._get_grid_dimensions()
-        for i in range(total_pads):
+        """Controller 2 Handler: Maps staggered physical QWERTY keyboard (1..9, q..o, a..l, z..period) to Full (36) pads."""
+        slot_idx = self.keyboard_engine.get_slot_for_key(pressed_char)
+        if slot_idx >= 0:
+            self.controller_trigger_slot(slot_idx)
+            return
+
+        for i in range(36):
             bound_key = self._get_qwerty_36_key(i)
             if bound_key and pressed_char == bound_key:
                 self.controller_trigger_slot(i)

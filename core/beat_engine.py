@@ -1,6 +1,7 @@
 import os
 import threading
 from typing import Optional, List, Dict, Tuple, Any
+import re as _re
 import numpy as np
 import sounddevice as sd
 import soundfile as sf
@@ -305,7 +306,8 @@ class BeatEngine:
     ) -> int:
         """
         Parses a text song string into the loop buffer:
-        - Characters grouped together (e.g. 'qez') trigger simultaneously on the current step.
+        - Single characters ('qez', '789') or bracketed keys ('[home][up]') grouped together
+          trigger simultaneously on the current step.
         - A single space (' ') advances to the next quantized step.
         - Multiple spaces or '-' create silent step gaps (rests).
         Returns the total number of triggered notes.
@@ -313,27 +315,37 @@ class BeatEngine:
         if not script_text:
             return 0
 
+
+
         q_map = {"Off": 0.5, "1/4": 1.0, "1/8": 0.5, "1/16": 0.25, "1/32": 0.125}
         beat_fraction = q_map.get(self.quantize, 0.5)
         step_samples = max(1, int((60.0 / self.bpm) * beat_fraction * self.sample_rate))
 
-        # Pre-load all referenced samples outside the thread lock
+        # Pre-load all referenced samples outside the thread lock (honoring live Riff Stretch duration)
         loaded_audio: Dict[str, Tuple[np.ndarray, float]] = {}
         for k, slot_info in key_to_slot_map.items():
             path = slot_info.get("sample", "")
             if path and os.path.exists(path):
-                buf = self.load_sample(path, 0.0)
+                dur = float(slot_info.get("duration", 0.0))
+                buf = self.load_sample(path, dur)
                 if buf is not None:
                     loaded_audio[k.lower()] = (buf, float(slot_info.get("volume", 1.0)))
 
-        # Parse script into step clusters:
-        # 'qez e  w' -> Step 0: 'qez', Step 1: 'e', Step 2: '' (gap), Step 3: 'w'
+        # Parse script into step clusters while keeping [...] brackets intact:
+        # '7[home] 8  [pgup]' -> Step 0: '7[home]', Step 1: '8', Step 2: '' (gap), Step 3: '[pgup]'
         steps: List[str] = []
         current_cluster = ""
+        in_bracket = False
         i = 0
         while i < len(script_text):
             ch = script_text[i]
-            if ch in (" ", "\t", "\n"):
+            if ch == "[":
+                in_bracket = True
+                current_cluster += ch
+            elif ch == "]":
+                in_bracket = False
+                current_cluster += ch
+            elif not in_bracket and ch in (" ", "\t", "\n"):
                 if current_cluster:
                     steps.append(current_cluster)
                     current_cluster = ""
@@ -345,7 +357,7 @@ class BeatEngine:
                     continue
                 else:
                     steps.append("")
-            elif ch in ("-", "_"):
+            elif not in_bracket and ch in ("-", "_"):
                 if current_cluster:
                     steps.append(current_cluster)
                     current_cluster = ""
@@ -374,7 +386,10 @@ class BeatEngine:
                 if not cluster:
                     continue
                 write_start = (step_idx * step_samples) % self.total_samples
-                for char_key in cluster:
+                # Tokenize either [multi_char_token] (e.g. [home]) or single characters (e.g. 7, q)
+                tokens = _re.findall(r"\[([^\]]+)\]|(.)", cluster)
+                for bracket_tok, single_tok in tokens:
+                    char_key = bracket_tok.strip() if bracket_tok else single_tok
                     if char_key not in loaded_audio:
                         continue
                     sample_buf, vol = loaded_audio[char_key]
@@ -480,7 +495,7 @@ class BeatEngine:
             return source_path
 
         if output_dir is None:
-            output_dir = os.path.join("Vault", "Presets", "Beats")
+            output_dir = os.path.join("assets", "temp", "beats")
         os.makedirs(output_dir, exist_ok=True)
 
         # Strip any previous auto-generated suffix (_p..., _b..., _t..., _d...) to keep names clean
@@ -560,3 +575,43 @@ class BeatEngine:
         self.sample_cache[(os.path.abspath(rel_out_path), 0.0)] = processed
         print(f"[BeatEngine] Auto-generated tweaked preset audio -> {rel_out_path}")
         return rel_out_path
+
+
+    def promote_temp_sample_to_vault(self, temp_path: str) -> str:
+        """Copies a temp baked beat WAV into Vault/Presets/Beats/ so it persists across restarts."""
+        if not temp_path or not os.path.exists(temp_path):
+            return temp_path
+        norm = temp_path.replace("\\", "/")
+        if "assets/temp/beats/" not in norm:
+            return temp_path
+
+        vault_beats_dir = os.path.join("Vault", "Presets", "Beats")
+        os.makedirs(vault_beats_dir, exist_ok=True)
+        dest_path = os.path.join(vault_beats_dir, os.path.basename(temp_path)).replace("\\", "/")
+        import shutil
+        shutil.copy2(temp_path, dest_path)
+        return dest_path
+
+    def apply_riff_stretch_to_loop(
+        self,
+        target_duration: float,
+        scope_all_pads: bool,
+        selected_slot_idx: int,
+        slot_configs: Dict[str, Any]
+    ) -> int:
+        """
+        Stretches audio duration (creating an elongated 'riff' tail) either for:
+          - scope_all_pads=False: only `selected_slot_idx`
+          - scope_all_pads=True: every loaded slot in `slot_configs`
+        Returns count of stretched samples updated in cache.
+        """
+        updated = 0
+        indices = range(36) if scope_all_pads else [selected_slot_idx]
+        for idx in indices:
+            info = slot_configs.get(f"slot_{idx}", {})
+            sample_path = info.get("sample", "")
+            if sample_path and os.path.exists(sample_path):
+                res = self.live_stretch_pad_sample(sample_path, target_duration)
+                if res is not None:
+                    updated += 1
+        return updated

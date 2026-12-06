@@ -12,9 +12,7 @@ ADMIN_MASTER_KEY = "AURRAS-ADMIN-MASTER-2026"
 
 GRID_MODE_DIRS = {
     "3x3": ("3x3", 9),
-    "3x6": ("3x6", 18),
-    "3x9": ("3x9", 27),
-    "Full (36)": ("Full_36", 36),
+    "Full (36)": ("Full_36", 36)
 }
 
 
