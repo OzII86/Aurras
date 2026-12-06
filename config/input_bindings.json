@@ -1,0 +1,70 @@
+{
+    "timeline_mouse": {
+        "select_or_drag_clip": {
+            "label": "Left-Click Select / Left-Hold+Drag Move Clip",
+            "binding": "Left-Click + Drag",
+            "event": "<Button-1>",
+            "motion": "<B1-Motion>",
+            "release": "<ButtonRelease-1>"
+        },
+        "select_region": {
+            "label": "Right-Click Menu / Right-Hold+Drag Highlight",
+            "binding": "Right-Hold + Drag",
+            "event": "<Button-3>",
+            "motion": "<B3-Motion>",
+            "release": "<ButtonRelease-3>"
+        },
+        "zoom_timeline": {
+            "label": "Zoom Timeline Horizontal",
+            "binding": "MouseWheel",
+            "event": "<MouseWheel>",
+            "motion": "",
+            "release": ""
+        }
+    },
+    "soundboard_mouse": {
+        "trigger_pad": {
+            "label": "Trigger / Play Pad",
+            "binding": "Left-Click",
+            "event": "<Button-1>",
+            "motion": "",
+            "release": ""
+        },
+        "inspect_pad": {
+            "label": "Open Pad in Inspector",
+            "binding": "Right-Click",
+            "event": "<Button-3>",
+            "motion": "",
+            "release": ""
+        },
+        "quick_pitch_drag": {
+            "label": "Quick Pitch Bend Drag",
+            "binding": "Right-Hold + Drag",
+            "event": "<Button-3>",
+            "motion": "<B3-Motion>",
+            "release": "<ButtonRelease-3>"
+        }
+    },
+    "global_shortcuts": {
+        "play_stop": {
+            "label": "Play / Stop Transport",
+            "key": "space"
+        },
+        "toggle_record": {
+            "label": "Arm / Toggle Record",
+            "key": "r"
+        },
+        "undo_action": {
+            "label": "Undo Last Action",
+            "key": "Control-z"
+        },
+        "delete_region": {
+            "label": "Delete Selected Region",
+            "key": "Delete"
+        },
+        "toggle_numlock_bank": {
+            "label": "Switch 3x3 Bank A/B",
+            "key": "Tab"
+        }
+    }
+}

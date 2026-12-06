@@ -40,8 +40,7 @@ class AudioEngine:
 
         # Initialize a delay buffer for echo effects
         self.max_delay_samples = sample_rate * 2  # 2 seconds max memory
-        self.delay_buffer = np.zeros((self.max_delay_samples, 2), dtype=np.float32)
-        self.delay_write_pos = 0
+        self.channel_delays: dict[str, dict] = {}
 
         # Initialize console parameters for live peak tracking and effect application
         self.current_console_params = {}
@@ -76,7 +75,8 @@ class AudioEngine:
         self.is_recording = True
         self.mute_output = mute_output
         self.active_record_track_idx = target_track_idx
-        self._warmup_chunks = 5 # Number of initial chunks to ignore for hardware relay warmup
+        self._warmup_chunks = 12  # ~250ms OS buffer settle window to eliminate first-track DC spikes
+        self._first_recorded_chunk = True
 
         # Pulls dynamic fade time from the UI slider and trigger the DSP
         fade_time = 0.15
@@ -139,6 +139,14 @@ class AudioEngine:
                 mono_data = insert_signal.mean(axis=1, keepdims=True) if insert_signal.ndim == 2 and insert_signal.shape[1] > 1 else insert_signal.copy()
                 if mono_data.ndim == 1:
                     mono_data = mono_data.reshape(-1, 1)
+                
+                # Strip any residual OS driver DC offset and apply a 20ms click-free fade-in on chunk 1
+                mono_data = mono_data - np.mean(mono_data, axis=0, keepdims=True)
+                if getattr(self, "_first_recorded_chunk", False):
+                    self._first_recorded_chunk = False
+                    fade_len = min(len(mono_data), max(1, int(self.sample_rate * 0.020)))
+                    ramp = np.linspace(0.0, 1.0, fade_len, dtype=np.float32).reshape(-1, 1)
+                    mono_data[:fade_len] *= ramp
                     
                 self.recorded_audio.append(mono_data)
                 try:
@@ -267,8 +275,7 @@ class AudioEngine:
         
         # Reset DSP states so old audio doesn't bleed into the new playback
         self.channel_eqs.clear()
-        if hasattr(self, 'delay_buffer'):
-            self.delay_buffer.fill(0)
+        self.channel_delays.clear()
         
         max_len = 0
         
@@ -590,45 +597,56 @@ class AudioEngine:
         
         processed = self.channel_eqs[ch_name].process(processed, bass_db, low_db, mid_db, high_db)
 
-        # 3. Echo FX Send (Mono-safe)
+        # 3. Echo FX Send (Mono-safe, isolated per channel)
         echo_mix = float(channel_params.get("fx_echo", 0.0)) / 100.0
-        if echo_mix > 0.0 and is_live and hasattr(self, 'delay_buffer'):
-            delay_samples = max(1, int(self.sample_rate * (250.0 / 1000.0))) 
-            chunk_len = len(processed)
-            
-            read_start = (self.delay_write_pos - delay_samples) % self.max_delay_samples
-            read_end = read_start + chunk_len
-            
-            if read_end <= self.max_delay_samples:
-                delayed_sig = self.delay_buffer[read_start:read_end]
-            else:
-                delayed_sig = np.concatenate((self.delay_buffer[read_start:], self.delay_buffer[:read_end - self.max_delay_samples]), axis=0)
+        if echo_mix > 0.0 and is_live:
+            if ch_name not in self.channel_delays:
+                self.channel_delays[ch_name] = {
+                    "buffer": np.zeros((self.max_delay_samples, 2), dtype=np.float32),
+                    "write_pos": 0,
+                }
 
-            # Match shapes so we can mix them
+            delay_state = self.channel_delays[ch_name]
+            d_buf = delay_state["buffer"]
+            w_pos = delay_state["write_pos"]
+
+            delay_samples = max(1, int(self.sample_rate * (250.0 / 1000.0)))
+            chunk_len = len(processed)
+
+            read_start = (w_pos - delay_samples) % self.max_delay_samples
+            read_end = read_start + chunk_len
+
+            if read_end <= self.max_delay_samples:
+                delayed_sig = d_buf[read_start:read_end]
+            else:
+                delayed_sig = np.concatenate(
+                    (d_buf[read_start:], d_buf[:read_end - self.max_delay_samples]), axis=0
+                )
+
             if delayed_sig.shape != processed.shape:
                 if processed.ndim == 1:
                     delayed_sig = delayed_sig[:chunk_len, 0]
                 else:
                     delayed_sig = delayed_sig[:chunk_len, :processed.shape[1]]
 
-            write_end = self.delay_write_pos + chunk_len
+            write_end = w_pos + chunk_len
             write_data = processed + (delayed_sig * 0.5)
-            
+
             if write_data.ndim == 1:
                 write_data_stereo = np.column_stack((write_data, write_data))
             elif write_data.shape[1] == 1:
                 write_data_stereo = np.tile(write_data, (1, 2))
             else:
                 write_data_stereo = write_data
-            
-            if write_end <= self.max_delay_samples:
-                self.delay_buffer[self.delay_write_pos:write_end] = write_data_stereo
-            else:
-                split_idx = self.max_delay_samples - self.delay_write_pos
-                self.delay_buffer[self.delay_write_pos:] = write_data_stereo[:split_idx]
-                self.delay_buffer[:write_end - self.max_delay_samples] = write_data_stereo[split_idx:]
 
-            self.delay_write_pos = write_end % self.max_delay_samples
+            if write_end <= self.max_delay_samples:
+                d_buf[w_pos:write_end] = write_data_stereo
+            else:
+                split_idx = self.max_delay_samples - w_pos
+                d_buf[w_pos:] = write_data_stereo[:split_idx]
+                d_buf[:write_end - self.max_delay_samples] = write_data_stereo[split_idx:]
+
+            delay_state["write_pos"] = write_end % self.max_delay_samples
             processed = processed + (delayed_sig * echo_mix)
 
         return processed

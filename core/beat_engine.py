@@ -439,6 +439,24 @@ class BeatEngine:
                 self.history.pop(0)
             self.loop_buffer.fill(0.0)
 
+    def duplicate_loop(self) -> int:
+        """
+        Captures the current loop buffer and repeats it back-to-back (2x Repeat Loop),
+        doubling the bar count (capped at 16 bars) while keeping both passes intact.
+        Returns the new bar count, or 0 if the loop is empty.
+        """
+        with self._lock:
+            if np.max(np.abs(self.loop_buffer)) <= 0.0001 or self.bars >= 16:
+                return 0
+            self.history.append(self.loop_buffer.copy())
+            if len(self.history) > 15:
+                self.history.pop(0)
+
+            self.loop_buffer = np.concatenate((self.loop_buffer, self.loop_buffer.copy()), axis=0)
+            self.bars *= 2
+            self.total_samples = len(self.loop_buffer)
+            return self.bars
+
     def get_status(self) -> Dict[str, Any]:
         with self._lock:
             samples_per_beat = max(1, int((60.0 / self.bpm) * self.sample_rate))
