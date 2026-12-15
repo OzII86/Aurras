@@ -22,45 +22,47 @@ class FourBandEQ:
     def process(self, audio_chunk: np.ndarray, bass_db: float, low_db: float, mid_db: float, high_db: float) -> np.ndarray:
         if audio_chunk is None or len(audio_chunk) == 0:
             return audio_chunk
-            
-        n_ch = audio_chunk.shape[1] if audio_chunk.ndim > 1 else 1
-        
-        # Initialize or resize the state tracker
-        if self.zi_state is None or self.n_channels != n_ch:
+
+        is_2d = audio_chunk.ndim > 1
+        n_ch = audio_chunk.shape[1] if is_2d else 1
+
+        # Initialize or resize the state tracker to match exact array dimensionality (1D vs 2D)
+        if (
+            self.zi_state is None
+            or self.n_channels != n_ch
+            or getattr(self, "_zi_is_2d", None) != is_2d
+        ):
             self.n_channels = n_ch
-            zi_bass = sig.lfilter_zi(self.b_bass, self.a_bass)
-            zi_low = sig.lfilter_zi(self.b_low, self.a_low)
-            zi_mid = sig.lfilter_zi(self.b_mid, self.a_mid)
-            zi_high = sig.lfilter_zi(self.b_high, self.a_high)
-            
+            self._zi_is_2d = is_2d
+            zi_bass = np.zeros_like(sig.lfilter_zi(self.b_bass, self.a_bass), dtype=np.float32)
+            zi_low = np.zeros_like(sig.lfilter_zi(self.b_low, self.a_low), dtype=np.float32)
+            zi_mid = np.zeros_like(sig.lfilter_zi(self.b_mid, self.a_mid), dtype=np.float32)
+            zi_high = np.zeros_like(sig.lfilter_zi(self.b_high, self.a_high), dtype=np.float32)
+
             self.zi_state = {
-                'bass': np.tile(zi_bass, (n_ch, 1)).T if n_ch > 1 else zi_bass,
-                'low': np.tile(zi_low, (n_ch, 1)).T if n_ch > 1 else zi_low,
-                'mid': np.tile(zi_mid, (n_ch, 1)).T if n_ch > 1 else zi_mid,
-                'high': np.tile(zi_high, (n_ch, 1)).T if n_ch > 1 else zi_high
+                'bass': np.tile(zi_bass, (n_ch, 1)).T if is_2d else zi_bass,
+                'low': np.tile(zi_low, (n_ch, 1)).T if is_2d else zi_low,
+                'mid': np.tile(zi_mid, (n_ch, 1)).T if is_2d else zi_mid,
+                'high': np.tile(zi_high, (n_ch, 1)).T if is_2d else zi_high,
             }
 
-        proc_flat = audio_chunk.flatten() if audio_chunk.ndim == 1 else audio_chunk
+        proc_flat = audio_chunk
         zi = self.zi_state
-        
+
         # Apply filters
         bass_sig, zi['bass'] = sig.lfilter(self.b_bass, self.a_bass, proc_flat, axis=0, zi=zi['bass'])
         low_sig, zi['low'] = sig.lfilter(self.b_low, self.a_low, proc_flat, axis=0, zi=zi['low'])
         mid_sig, zi['mid'] = sig.lfilter(self.b_mid, self.a_mid, proc_flat, axis=0, zi=zi['mid'])
         high_sig, zi['high'] = sig.lfilter(self.b_high, self.a_high, proc_flat, axis=0, zi=zi['high'])
         self.zi_state = zi
-        
+
         # Apply decibel gain mapping
         bass_gain = 10.0 ** (bass_db / 20.0)
         low_gain = 10.0 ** (low_db / 20.0)
         mid_gain = 10.0 ** (mid_db / 20.0)
         high_gain = 10.0 ** (high_db / 20.0)
-        
+
         processed = (bass_sig * bass_gain) + (low_sig * low_gain) + (mid_sig * mid_gain) + (high_sig * high_gain)
-        
-        if audio_chunk.ndim == 1:
-            processed = processed.flatten()
-            
         return processed
 
 class VolumeFader:

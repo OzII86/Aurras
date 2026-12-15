@@ -14,6 +14,13 @@
             "motion": "<B3-Motion>",
             "release": "<ButtonRelease-3>"
         },
+        "clip_context_or_trim": {
+            "label": "Clip Context / Slip Trim",
+            "binding": "Right-Click + Drag",
+            "event": "<Button-3>",
+            "motion": "<B3-Motion>",
+            "release": "<ButtonRelease-3>"
+        },
         "zoom_timeline": {
             "label": "Zoom Timeline Horizontal",
             "binding": "MouseWheel",

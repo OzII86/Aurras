@@ -201,32 +201,23 @@ class TimelineViewFrame(ctk.CTkFrame):
         self.workspace_frame.grid_rowconfigure(0, weight=1)
         self.workspace_frame.grid_rowconfigure(1, weight=0)
 
-        # --- ADJUSTABLE VERTICAL PANE FOR LEFT COLUMN ---
-        self.left_pane = tk.PanedWindow(
-            self.workspace_frame, orient=tk.VERTICAL,
-            bg="#1a1a1a", sashwidth=4, bd=0
-        )
-        self.left_pane.grid(row=0, column=0, sticky="nsew", padx=(0, 5))
-
-        # 1. Vault Explorer (Top of Left Column)
+        # --- LEFT COLUMN: VAULT EXPLORER ONLY (Track Cards live in Console Audio Tabs) ---
         from ui.vault_explorer import VaultExplorerSidebar
         self.vault_explorer = VaultExplorerSidebar(
-            self.left_pane,
+            self.workspace_frame,
             on_project_open_callback=lambda path: self.open_project_callback(path) if self.open_project_callback else None,
             on_audio_load_callback=lambda path: self.controller_load_audio_file(path)
         )
-        self.left_pane.add(self.vault_explorer, height=100)
+        self.vault_explorer.grid(row=0, column=0, sticky="nsew", padx=(0, 5))
 
-        # 2. Dedicated Track Sidebar Module (Bottom of Left Column)
-        self.track_sidebar_wrapper = ctk.CTkFrame(self.left_pane, fg_color="transparent")
+        # Hidden lightweight TrackSidebar state helper so existing callers stay compatible
+        self._hidden_sidebar_host = ctk.CTkFrame(self.workspace_frame)
         self.track_sidebar = TrackSidebar(
-            self.track_sidebar_wrapper,
+            self._hidden_sidebar_host,
             tracks=self.tracks,
             on_select_track=self._on_track_selected_from_sidebar,
             on_redraw=self._on_sidebar_track_updated
         )
-        self.track_sidebar.pack(fill="both", expand=True)
-        self.left_pane.add(self.track_sidebar_wrapper, height=250)
 
         # --- CENTER TIMELINE PANE (With Scrollbars) ---
         self.center_pane_frame = ctk.CTkFrame(self.workspace_frame, fg_color="#1a1a1a")
@@ -262,7 +253,11 @@ class TimelineViewFrame(ctk.CTkFrame):
             on_parameter_change=lambda params: self.audio_engine.update_live_stream_parameters(params)
         )
         self.sound_board.grid(row=1, column=0, columnspan=3, sticky="ew", pady=(8, 0))
+        self.sound_board.tracks_ref = self.tracks
         self.sound_board.on_channel_meta_change = self._on_channel_meta_changed_from_console
+        self.sound_board.on_select_track_tab = self.track_sidebar.select_track
+        self.sound_board.on_master_loop_change = self._on_master_loop_toggled
+        self.master_loop_active: bool = False
 
     def rebind_controls(self):
         """Dynamically binds timeline mouse gestures from InputBindingsEngine."""
@@ -280,21 +275,28 @@ class TimelineViewFrame(ctk.CTkFrame):
 
         # 1. Left-Click = Select Track | Left-Hold+Drag = Move Clip on Grid
         drag_spec = self.bindings_engine.get_mouse_spec("timeline_mouse", "select_or_drag_clip")
-        _bind_seq(drag_spec.get("event", "<Button-1>"), self._on_canvas_click)
-        _bind_seq(drag_spec.get("motion", "<B1-Motion>"), self._on_canvas_drag)
-        _bind_seq(drag_spec.get("release", "<ButtonRelease-1>"), self._on_canvas_release)
+        _bind_seq(drag_spec.get("event") or "<Button-1>", self._on_canvas_click)
+        _bind_seq(drag_spec.get("motion") or "<B1-Motion>", self._on_canvas_drag)
+        _bind_seq(drag_spec.get("release") or "<ButtonRelease-1>", self._on_canvas_release)
 
         # 2. Right-Click = Option Popup | Right-Hold+Drag = Highlight Region
         sel_spec = self.bindings_engine.get_mouse_spec("timeline_mouse", "select_region")
-        _bind_seq(sel_spec.get("event", "<Button-3>"), self._on_right_press)
-        _bind_seq(sel_spec.get("motion", "<B3-Motion>"), self._on_right_drag)
-        _bind_seq(sel_spec.get("release", "<ButtonRelease-3>"), self._on_right_release)
+        r_ev = sel_spec.get("event") or "<Button-3>"
+        r_mot = sel_spec.get("motion") or "<B3-Motion>"
+        r_rel = sel_spec.get("release") or "<ButtonRelease-3>"
+        if r_ev == "<Control-Button-1>":
+            r_ev, r_mot, r_rel = "<Button-3>", "<B3-Motion>", "<ButtonRelease-3>"
+
+        _bind_seq(r_ev, self._on_right_press)
+        _bind_seq(r_mot, self._on_right_drag)
+        _bind_seq(r_rel, self._on_right_release)
 
         # 3. Horizontal Timeline Zoom
         zoom_spec = self.bindings_engine.get_mouse_spec("timeline_mouse", "zoom_timeline")
-        _bind_seq(zoom_spec.get("event", "<MouseWheel>"), self._on_mouse_wheel)
+        _bind_seq(zoom_spec.get("event") or "<MouseWheel>", self._on_mouse_wheel)
 
     def _on_right_press(self, event):
+        self.timeline_canvas.focus_set()
         canvas_x = int(self.timeline_canvas.canvasx(event.x))
         canvas_y = int(self.timeline_canvas.canvasy(event.y))
         self._right_drag_moved = False
@@ -306,7 +308,8 @@ class TimelineViewFrame(ctk.CTkFrame):
         self._context_clip = None
 
         if 0 <= track_idx < len(self.tracks):
-            self.track_sidebar.select_track(track_idx)
+            if self.selected_track_idx != track_idx:
+                self.track_sidebar.select_track(track_idx)
             for clip in self.tracks[track_idx].clips:
                 s_sec = float(clip.get("start_sec", 0.0))
                 x1 = self._sec_to_x(s_sec)
@@ -393,18 +396,35 @@ class TimelineViewFrame(ctk.CTkFrame):
         if not (0 <= track_idx < len(self.tracks)):
             return
         self._push_undo_state()
-        self.tracks.pop(track_idx)
-        for idx, tr in enumerate(self.tracks):
-            tr.track_id = idx
+        removed_track = self.tracks.pop(track_idx)
 
+        # Close the gap: shift all higher tracks down by 1 (e.g. [8, 9, 10] -> [7, 8, 9])
+        for idx, tr in enumerate(self.tracks):
+            old_default = f"Audio {tr.track_id + 1}"
+            tr.track_id = idx
+            if tr.name == old_default:
+                tr.name = f"Audio {idx + 1}"
+
+        # Rebuild mixing console channel strips & shift track_fx_slots down cleanly
         if hasattr(self, "sound_board"):
-            saved_vals = [ch.get_values() for i, ch in enumerate(self.sound_board.channels) if i != track_idx]
-            self.sound_board.clear_channels()
+            sb = self.sound_board
+            saved_vals = [ch.get_values() for i, ch in enumerate(sb.channels) if i != track_idx]
+            new_fx_slots = {}
+            for old_id, mods in sb.track_fx_slots.items():
+                if old_id < track_idx:
+                    new_fx_slots[old_id] = mods
+                elif old_id > track_idx:
+                    new_fx_slots[old_id - 1] = mods
+            sb.track_fx_slots = new_fx_slots
+
+            sb.clear_channels()
             for idx, tr in enumerate(self.tracks):
-                self.sound_board.add_channel(tr.name)
+                sb.add_channel(tr.name)
                 if idx < len(saved_vals):
-                    self.sound_board.channels[idx].set_values(saved_vals[idx])
-            self.sound_board._on_slider_changed(None)
+                    hydrated = dict(saved_vals[idx])
+                    hydrated["name"] = tr.name
+                    sb.channels[idx].set_values(hydrated)
+            sb._on_slider_changed(None)
 
         self.timeline_canvas.delete("selection_box")
         self._selection_start_x = None
@@ -867,11 +887,19 @@ class TimelineViewFrame(ctk.CTkFrame):
 
     def controller_add_track(self, name: str):
         track_id = len(self.tracks)
-        track = TimelineTrack(track_id, name)
+        existing_names = {tr.name for tr in self.tracks}
+        final_name = name
+        if final_name in existing_names:
+            n = track_id + 1
+            while f"Audio {n}" in existing_names:
+                n += 1
+            final_name = f"Audio {n}"
+
+        track = TimelineTrack(track_id, final_name)
         self.tracks.append(track)
 
         if hasattr(self, 'sound_board'):
-            self.sound_board.add_channel(name)
+            self.sound_board.add_channel(final_name)
 
         self._push_undo_state()
 
@@ -912,6 +940,9 @@ class TimelineViewFrame(ctk.CTkFrame):
             self._redraw_all_clips()
             print(f"Controller Action: Loaded audio file to track '{track.name}' -> {file_path}")
 
+    def _on_master_loop_toggled(self, enabled: bool):
+        self.master_loop_active = enabled
+
     def controller_play(self):
         print("Controller Action: Starting Live DSP Playback...")
 
@@ -923,7 +954,6 @@ class TimelineViewFrame(ctk.CTkFrame):
         if hasattr(self, 'sound_board'):
             self.audio_engine.update_live_stream_parameters(self.sound_board.get_current_parameters())
 
-        # Sync all clips so AudioEngine's start_sec matches the ruler 1:1
         for tr in self.tracks:
             for c in tr.clips:
                 self._sync_clip_engine_coords(c)
@@ -934,10 +964,13 @@ class TimelineViewFrame(ctk.CTkFrame):
             current_x = int(self._sec_to_x(elapsed))
             time_str = sec_to_timecode(elapsed)
             if getattr(self, "is_playing_timeline", False):
-                self.after(0, lambda t=time_str, x=current_x: self._render_playback_playhead(x, t))
+                self.after(0, lambda t=time_str, x=current_x, sec=elapsed: self._render_playback_playhead(x, t, sec))
 
         def stop_cb():
-            self.after(0, self.controller_stop)
+            if getattr(self, "master_loop_active", False) and getattr(self, "is_playing_timeline", False):
+                self.after(10, self.controller_play)
+            else:
+                self.after(0, self.controller_stop)
 
         self.audio_engine.start_live_playback(
             self.tracks,
@@ -952,7 +985,7 @@ class TimelineViewFrame(ctk.CTkFrame):
         self.timeline_canvas.delete("playback_playhead")
         self.timecode_label.configure(text="0:00.00")
 
-    def _render_playback_playhead(self, x_pos: int, timecode_str: str):
+    def _render_playback_playhead(self, x_pos: int, timecode_str: str, elapsed_sec: float = 0.0):
         self.timeline_canvas.delete("playback_playhead")
         canvas_height = max(
             self.timeline_canvas.winfo_height() or 500,
@@ -967,6 +1000,8 @@ class TimelineViewFrame(ctk.CTkFrame):
             fill="#00ffcc", outline="white", tags="playback_playhead"
         )
         self.timecode_label.configure(text=timecode_str)
+        if hasattr(self, "sound_board"):
+            self.sound_board.update_tab_timecodes(elapsed_sec)
 
     def controller_toggle_record(self):
         if not self.is_recording:
@@ -1170,5 +1205,7 @@ class TimelineViewFrame(ctk.CTkFrame):
                     anchor="nw", fill="white", font=("Arial", 9, "bold"), tags=("clip_block", uid)
                 )
 
-        # Keep the top ruler bar above any scrolled or dragged elements
+
+        if hasattr(self, "sound_board"):
+            self.sound_board._rebuild_track_tabs()
         self.timeline_canvas.tag_raise("ruler_top")

@@ -49,7 +49,113 @@ class AudioEngine:
         # DSP Racks
         self.channel_eqs = {}
         self.mic_fader = VolumeFader(self.sample_rate)
-        
+
+        # Audio I/O Device Selection ("Auto-Detect" or exact device name)
+        self.preferred_input_device: str = "Auto-Detect"
+        self.preferred_output_device: str = "Auto-Detect"
+
+    def refresh_audio_devices(self):
+        """Re-initializes PortAudio so newly plugged-in USB mics/interfaces appear immediately."""
+        try:
+            sd._terminate()
+            sd._initialize()
+        except Exception:
+            pass
+
+    def list_audio_devices(self) -> tuple[list[str], list[str]]:
+        """Returns deduplicated (input_names, output_names) prefixed with 'Auto-Detect'."""
+        self.refresh_audio_devices()
+        inputs = ["Auto-Detect"]
+        outputs = ["Auto-Detect"]
+        skip_prefixes = ("Microsoft Sound Mapper", "Primary Sound")
+        try:
+            for dev in sd.query_devices():
+                name = str(dev.get("name", "")).strip()
+                if not name or name.startswith(skip_prefixes):
+                    continue
+                if dev.get("max_input_channels", 0) > 0 and name not in inputs:
+                    inputs.append(name)
+                if dev.get("max_output_channels", 0) > 0 and name not in outputs:
+                    outputs.append(name)
+        except Exception as e:
+            print(f"Device list warning: {e}")
+        return inputs, outputs
+
+    def resolve_duplex_devices(self) -> tuple[Optional[int], Optional[int], int, int, int]:
+        """
+        Resolves (in_idx, out_idx, in_channels, out_channels, stream_sr) on the same Host API.
+        Works for any USB mic (1ch or 2ch, 44.1kHz or 48kHz), audio interface, or headset.
+        """
+        self.refresh_audio_devices()
+        in_idx: Optional[int] = None
+        out_idx: Optional[int] = None
+        in_ch = 1
+        out_ch = 2
+        stream_sr = self.sample_rate
+
+        try:
+            devices = sd.query_devices()
+            default_in, default_out = sd.default.device
+
+            # 1. Explicit user pick from Settings -> Audio
+            if self.preferred_input_device and self.preferred_input_device != "Auto-Detect":
+                for idx, dev in enumerate(devices):
+                    if dev.get("name") == self.preferred_input_device and dev.get("max_input_channels", 0) > 0:
+                        in_idx = idx
+                        break
+
+            # 2. Smart Auto-Detect: prefer dedicated USB/external mics over generic mappers
+            if in_idx is None:
+                skip_generic = ("microsoft sound mapper", "primary sound", "stereo mix")
+                for idx, dev in enumerate(devices):
+                    d_name = dev.get("name", "").lower()
+                    if dev.get("max_input_channels", 0) > 0 and not any(g in d_name for g in skip_generic):
+                        if any(k in d_name for k in ("usb", "onn", "v8s", "blue", "yeti", "shure", "rode", "focusrite", "interface", "condenser")):
+                            in_idx = idx
+                            break
+
+            if in_idx is None and isinstance(default_in, int) and default_in >= 0:
+                in_idx = default_in
+
+            if in_idx is not None:
+                in_info = sd.query_devices(in_idx, "input")
+                target_hostapi = in_info["hostapi"]
+                in_ch = min(2, max(1, int(in_info.get("max_input_channels", 1))))
+                stream_sr = int(in_info.get("default_samplerate", self.sample_rate))
+
+                # 3. Resolve Output on the SAME Host API
+                if self.preferred_output_device and self.preferred_output_device != "Auto-Detect":
+                    for idx, dev in enumerate(devices):
+                        if (
+                            dev.get("name") == self.preferred_output_device
+                            and dev.get("hostapi") == target_hostapi
+                            and dev.get("max_output_channels", 0) > 0
+                        ):
+                            out_idx = idx
+                            break
+
+                if out_idx is None and isinstance(default_out, int) and default_out >= 0:
+                    def_out_info = sd.query_devices(default_out)
+                    if def_out_info.get("hostapi") == target_hostapi and def_out_info.get("max_output_channels", 0) > 0:
+                        out_idx = default_out
+
+                if out_idx is None:
+                    for idx, dev in enumerate(devices):
+                        if (
+                            dev.get("hostapi") == target_hostapi
+                            and dev.get("max_output_channels", 0) >= 2
+                            and "usb microphone" not in dev.get("name", "").lower()
+                        ):
+                            out_idx = idx
+                            break
+
+                if out_idx is not None:
+                    out_info = sd.query_devices(out_idx, "output")
+                    out_ch = min(2, max(1, int(out_info.get("max_output_channels", 2))))
+        except Exception as e:
+            print(f"Device resolution warning: {e}")
+
+        return in_idx, out_idx, in_ch, out_ch, stream_sr
 
     def get_live_peak_history(self) -> List[float]:
         """Returns the full accumulated peak history of the current recording session."""
@@ -75,7 +181,7 @@ class AudioEngine:
         self.is_recording = True
         self.mute_output = mute_output
         self.active_record_track_idx = target_track_idx
-        self._warmup_chunks = 12  # ~250ms OS buffer settle window to eliminate first-track DC spikes
+        self._warmup_chunks = 20  # ~400ms USB ADC capacitor settle window
         self._first_recorded_chunk = True
 
         # Pulls dynamic fade time from the UI slider and trigger the DSP
@@ -85,15 +191,7 @@ class AudioEngine:
             
         self.mic_fader.trigger_fade(fade_time, fade_type='in')
 
-        v8s_device_idx = None
-        try:
-            devices = sd.query_devices()
-            for idx, dev in enumerate(devices):
-                if "V8S" in dev.get('name', '') and dev.get('max_input_channels', 0) > 0:
-                    v8s_device_idx = idx
-                    break
-        except Exception as e:
-            print(f"Device query warning: {e}")
+        in_device_idx, out_device_idx, in_channels, out_channels, stream_sr = self.resolve_duplex_devices()
 
         def callback(indata: Optional[np.ndarray], outdata: np.ndarray, frames: int, time_info: Any, status: Any):
             if status:
@@ -111,7 +209,20 @@ class AudioEngine:
                 outdata.fill(0)  # Keep speakers dead silent
                 return           # Abort the rest of the loop so nothing gets recorded
 
-            self.stage_peaks["mic"] = float(np.max(np.abs(indata)))
+            # Resample chunk to engine sample_rate (44100 Hz) if USB mic runs at 48000 Hz
+            mic_in = indata.astype(np.float32, copy=False)
+            if stream_sr != self.sample_rate and len(mic_in) > 1:
+                target_len = max(1, int(round(len(mic_in) * (self.sample_rate / float(stream_sr)))))
+                x_old = np.arange(len(mic_in))
+                x_new = np.linspace(0, len(mic_in) - 1, target_len)
+                if mic_in.ndim == 2:
+                    mic_in = np.column_stack([
+                        np.interp(x_new, x_old, mic_in[:, ch]) for ch in range(mic_in.shape[1])
+                    ]).astype(np.float32)
+                else:
+                    mic_in = np.interp(x_new, x_old, mic_in).astype(np.float32)
+
+            self.stage_peaks["mic"] = float(np.max(np.abs(mic_in)))
 
             # 1. HARDWARE INPUT (Mic Preamp Volume)
             if self.current_console_params:
@@ -119,7 +230,7 @@ class AudioEngine:
             else:
                 mic_gain = 0.8
                 
-            raw_mic_signal: np.ndarray = indata * mic_gain
+            raw_mic_signal: np.ndarray = mic_in * mic_gain
 
             # ---> ROUTE THROUGH STANDALONE FADER DSP (Kills all clicks)
             raw_mic_signal = self.mic_fader.process(raw_mic_signal)
@@ -164,34 +275,31 @@ class AudioEngine:
             else:
                 monitor_signal = insert_signal.copy()
 
-            # 5. HARDWARE OUTPUT (Speaker Master Volume)
+            # 5. HARDWARE OUTPUT (Master FX, Master Pan & Speaker Volume)
             if not getattr(self, 'mute_output', False) and mic_gain > 0.0:
-                if self.current_console_params:
-                    speaker_gain = float(self.current_console_params.get("speaker_vol", 75)) / 100.0
-                else:
-                    speaker_gain = 0.75
-                    
-                passthrough: np.ndarray = monitor_signal * speaker_gain
+                passthrough = self._apply_master_bus(monitor_signal)
                 self.stage_peaks["speaker"] = float(np.max(np.abs(passthrough)))
-                
-                if passthrough.ndim == 2 and passthrough.shape[1] == 2:
+
+                if passthrough.ndim == 2 and passthrough.shape[1] == out_channels and len(passthrough) == frames:
                     outdata[:] = passthrough
+                elif len(passthrough) == frames:
+                    mono_out = passthrough.mean(axis=1, keepdims=True) if passthrough.ndim == 2 else passthrough.reshape(-1, 1)
+                    outdata[:] = np.tile(mono_out, (1, out_channels))
                 else:
-                    tiled: np.ndarray = np.tile(passthrough, (1, 2)) if (passthrough.ndim == 1 or passthrough.shape[1] == 1) else passthrough
-                    outdata[:] = tiled
+                    outdata.fill(0)
             else:
                 outdata.fill(0)
                 self.stage_peaks["speaker"] = 0.0
 
         def stream_worker():
             try:
-                kwargs = {
-                    "samplerate": self.sample_rate,
-                    "channels": 2,
+                kwargs: dict[str, Any] = {
+                    "samplerate": stream_sr,
+                    "channels": (in_channels, out_channels),
                     "callback": callback
                 }
-                if v8s_device_idx is not None:
-                    kwargs["device"] = v8s_device_idx
+                if in_device_idx is not None and out_device_idx is not None:
+                    kwargs["device"] = (in_device_idx, out_device_idx)
 
                 with sd.Stream(**kwargs):
                     while self.is_recording:
@@ -222,9 +330,22 @@ class AudioEngine:
 
         if self.recorded_audio:
             try:
-                audio_data = np.concatenate(self.recorded_audio, axis=0)
-                
-                # Apply a 15ms fade-out to the tail to prevent cutoff clicks
+                audio_data = np.concatenate(self.recorded_audio, axis=0).astype(np.float32)
+
+                # 1. Strip USB mic ADC DC-offset drift across the take
+                audio_data -= np.mean(audio_data, axis=0, keepdims=True)
+
+                # 2. Smooth 50ms raised-cosine fade-in to kill any start-of-take power spike
+                fade_in_samples = min(len(audio_data), int(self.sample_rate * 0.050))
+                if fade_in_samples > 1:
+                    t_in = np.linspace(0.0, np.pi, fade_in_samples, dtype=np.float32)
+                    in_curve = 0.5 * (1.0 - np.cos(t_in))
+                    if audio_data.ndim > 1:
+                        audio_data[:fade_in_samples] *= in_curve.reshape(-1, 1)
+                    else:
+                        audio_data[:fade_in_samples] *= in_curve
+
+                # 3. Apply a 15ms fade-out to the tail to prevent cutoff clicks
                 fade_out_samples = int(self.sample_rate * 0.015)
                 if len(audio_data) > fade_out_samples:
                     fade_curve = np.linspace(1.0, 0.0, fade_out_samples, dtype=np.float32)
@@ -235,7 +356,7 @@ class AudioEngine:
 
                 if audio_data.dtype != np.int16:
                     audio_data = np.clip(audio_data * 32767.0, -32767, 32767).astype(np.int16)
-                    
+
                 sf.write(output_path, audio_data, self.sample_rate)
                 print(f"Recording successfully saved to: {output_path}")
                 return output_path
@@ -381,9 +502,7 @@ class AudioEngine:
 
                 master_chunk += processed
 
-            speaker_vol = self.current_console_params.get("speaker_vol", 75.0) / 100.0
-            master_chunk *= speaker_vol
-            
+            master_chunk = self._apply_master_bus(master_chunk)
             outdata[:] = master_chunk
             self.playback_position += chunk_size
             
@@ -522,9 +641,8 @@ class AudioEngine:
         for buf in track_buffers:
             master_mix[:len(buf)] += buf
 
-        # Apply Master Speaker Volume (Hardware I/O)
-        speaker_vol = console_params.get("speaker_vol", 75.0) / 100.0
-        master_mix *= speaker_vol
+        # Apply Master Hardware I/O Bus (Voice FX, Master Pan & Speaker Volume)
+        master_mix = self._apply_master_bus(master_mix, console_params)
 
         # Prevent clipping
         peak = np.max(np.abs(master_mix))
@@ -696,6 +814,35 @@ class AudioEngine:
 
         self.mic_input_gain = mic_vol if mic_vol > 0.0 else 0.0
         self.speaker_output_gain = speaker_vol
+
+    def _apply_master_bus(self, stereo_audio: np.ndarray, params: Optional[dict] = None) -> np.ndarray:
+        """Applies Master Hardware I/O FX trim, Stereo Pan (-100..+100), and Speaker Volume."""
+        cfg = params if params is not None else self.current_console_params
+        if not cfg or stereo_audio is None or len(stereo_audio) == 0:
+            return stereo_audio
+
+        out = stereo_audio.copy()
+        if out.ndim == 1:
+            out = np.column_stack((out, out))
+        elif out.shape[1] == 1:
+            out = np.tile(out, (1, 2))
+
+        # 1. Master Voice FX drive (-12dB to +12dB)
+        fx_db = float(cfg.get("voice_fx", 0.0))
+        if abs(fx_db) >= 0.1:
+            out *= float(10.0 ** (fx_db / 20.0))
+
+        # 2. Master Hardware I/O Pan (-100 Left .. 0 Center .. +100 Right)
+        pan_val = max(-1.0, min(1.0, float(cfg.get("master_pan", 0.0)) / 100.0))
+        left_mult = min(1.0, 1.0 - pan_val)
+        right_mult = min(1.0, 1.0 + pan_val)
+        out[:, 0] *= left_mult
+        out[:, 1] *= right_mult
+
+        # 3. Speaker Master Volume
+        speaker_vol = float(cfg.get("speaker_vol", 75.0)) / 100.0
+        out *= speaker_vol
+        return out
 
     def adjust_eq(self, input_path: str, output_path: str, bass_gain: float = 0.0, mid_gain: float = 0.0, treble_gain: float = 0.0) -> str:
         """

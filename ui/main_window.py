@@ -11,7 +11,7 @@ from core.auth_manager import AuthManager
 from core.input_bindings import InputBindingsEngine
 from ui.timeline_view import TimelineViewFrame
 from ui.hotkey_board import HotkeyBoard
-from ui.settings_dialog import ControlsSettingsDialog
+from ui.settings_dialog import SettingsDialog, AUDIO_SETTINGS_PATH
 
 
 class MainWindow(ctk.CTk):
@@ -35,6 +35,16 @@ class MainWindow(ctk.CTk):
         self.auth_manager = AuthManager()
         self.bindings_engine = InputBindingsEngine("config/input_bindings.json")
         self.audio_engine = AudioEngine(sample_rate=44100)
+        if os.path.isfile(AUDIO_SETTINGS_PATH):
+            try:
+                with open(AUDIO_SETTINGS_PATH, "r", encoding="utf-8") as f:
+                    _ap = json.load(f)
+                self.audio_engine.preferred_input_device = _ap.get("input_device", "Auto-Detect")
+                self.audio_engine.preferred_output_device = _ap.get("output_device", "Auto-Detect")
+                self.audio_engine.sample_rate = int(_ap.get("sample_rate", 44100))
+            except Exception:
+                pass
+        self.beat_engine = BeatEngine(sample_rate=44100)
         self.beat_engine = BeatEngine(sample_rate=44100)
 
         self.current_project_path: str | None = None
@@ -122,11 +132,11 @@ class MainWindow(ctk.CTk):
             command=self.action_export_master_mix,
         ).pack(side="left", padx=4)
 
-        # Right-side Editable Controls & Keybind Settings Menu Button
+        # Right-side Editable Studio Settings (Audio + Controls) Button
         self.settings_btn = ctk.CTkButton(
             self.header_bar,
-            text="⚙ Controls",
-            width=100,
+            text="⚙ Settings",
+            width=105,
             height=28,
             fg_color="#3b3b58",
             hover_color="#52527a",
@@ -201,9 +211,10 @@ class MainWindow(ctk.CTk):
             if hasattr(self.hotkey_board, "rebind_controls"):
                 self.hotkey_board.rebind_controls()
 
-        ControlsSettingsDialog(
+        SettingsDialog(
             self,
             bindings_engine=self.bindings_engine,
+            audio_engine=self.audio_engine,
             on_bindings_saved=_apply_all,
         )
 

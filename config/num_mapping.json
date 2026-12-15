@@ -11,7 +11,7 @@
     },
     "hotkey_board": {
         "bpm": 120.0,
-        "bars": 1,
+        "bars": 2,
         "quantize": "Off",
         "metronome": false,
         "grid_mode": "Full (36)",
