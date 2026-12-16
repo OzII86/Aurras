@@ -10,6 +10,8 @@ def main():
     Controller: Sets global CustomTkinter appearance settings, 
     instantiates the main application window, and starts the event loop.
     """
+    # Disable automatic DPI awareness to prevent scaling issues on high-DPI displays
+    ctk.deactivate_automatic_dpi_awareness()
     # Set up global UI theme and appearance mode
     ctk.set_appearance_mode("Dark")
     ctk.set_default_color_theme("dark-blue")

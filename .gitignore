@@ -19,3 +19,6 @@ Vault/Audio/Loops/*.wav
 # Local SQLite user & entitlement database
 config/*.db
 *.sqlite3
+
+config/system_profile.json
+config/audio_settings.json
