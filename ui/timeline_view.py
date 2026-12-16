@@ -2,7 +2,6 @@ import os
 import time
 import copy
 import wave
-import librosa
 import threading
 import numpy as np
 import tkinter as tk
@@ -37,8 +36,12 @@ class TimelineViewFrame(ctk.CTkFrame):
         self.audio_engine = audio_engine if audio_engine else AudioEngine()
         self.open_project_callback = open_project_callback
 
+        # Timeline State Variables
         self.tracks: List[TimelineTrack] = []
         self.is_recording = False
+        self.is_playing_timeline: bool = False
+        self._latest_playback_sec: float = 0.0
+        self._playback_finished_flag: bool = False
         self.recording_start_time: Optional[float] = None
         self.zoom_scale = 1.0  # Timeline Zoom Scaling Factor
 
@@ -70,6 +73,11 @@ class TimelineViewFrame(ctk.CTkFrame):
 
         # Dynamic canvas event tracking
         self._bound_canvas_sequences: List[str] = []
+        self._resize_redraw_after_id: Optional[str] = None
+
+        # Canvas Size Tracking for Debounced Redraws
+        self._last_canvas_w: int = 0
+        self._last_canvas_h: int = 0
 
         # Configure primary layout grid
         self.grid_columnconfigure(0, weight=1)
@@ -190,6 +198,27 @@ class TimelineViewFrame(ctk.CTkFrame):
 
         self._redraw_all_clips()
 
+    def _on_timeline_canvas_configure(self, event):
+        """Only redraws when width/height actually changes — ignores pure window moves."""
+        new_w = int(getattr(event, "width", 0))
+        new_h = int(getattr(event, "height", 0))
+        if new_w == self._last_canvas_w and new_h == self._last_canvas_h:
+            return
+        self._last_canvas_w = new_w
+        self._last_canvas_h = new_h
+
+        if self._resize_redraw_after_id is not None:
+            try:
+                self.after_cancel(self._resize_redraw_after_id)
+            except Exception:
+                pass
+        self._resize_redraw_after_id = self.after(150, self._execute_debounced_redraw)
+
+    def _execute_debounced_redraw(self):
+        self._resize_redraw_after_id = None
+        if self.winfo_exists():
+            self._redraw_all_clips()
+
     def _build_workspace_layout(self):
         self.workspace_frame = ctk.CTkFrame(self, fg_color="transparent")
         self.workspace_frame.grid(row=1, column=0, sticky="nsew", padx=10, pady=(0, 10))
@@ -240,7 +269,7 @@ class TimelineViewFrame(ctk.CTkFrame):
         self.h_scroll.grid(row=1, column=0, sticky="ew")
 
         self.timeline_canvas.bind("<Motion>", self._on_canvas_mouse_motion)
-        self.timeline_canvas.bind("<Configure>", lambda e: self._redraw_all_clips())
+        self.timeline_canvas.bind("<Configure>", self._on_timeline_canvas_configure)
         self._draw_timeline_grid()
 
         # --- DYNAMIC MOUSE & GLOBAL SHORTCUT BINDINGS ---
@@ -252,6 +281,7 @@ class TimelineViewFrame(ctk.CTkFrame):
             self.workspace_frame,
             on_parameter_change=lambda params: self.audio_engine.update_live_stream_parameters(params)
         )
+        self.sound_board.on_live_param_write = self.audio_engine.set_track_param
         self.sound_board.grid(row=1, column=0, columnspan=3, sticky="ew", pady=(8, 0))
         self.sound_board.tracks_ref = self.tracks
         self.sound_board.on_channel_meta_change = self._on_channel_meta_changed_from_console
@@ -497,17 +527,40 @@ class TimelineViewFrame(ctk.CTkFrame):
                 self._redraw_all_clips()
 
     def _start_meter_polling(self):
-        """Continuous low-overhead loop to feed live engine peaks into the UI meters."""
+        """Single main-thread 30Hz UI loop for meters, playhead, and playback completion."""
         if not self.winfo_exists():
             return
 
+        # Pause UI repaints while the window is hidden, resizing, or being dragged across screens
+        if (
+            not self.winfo_ismapped()
+            or getattr(self, "_resize_redraw_after_id", None) is not None
+            or getattr(self.winfo_toplevel(), "_is_window_moving", False)
+        ):
+            self.after(120, self._start_meter_polling)
+            return
+
+        # 1. Update live LED meters
         if hasattr(self.audio_engine, "stage_peaks"):
             self.sound_board.update_all_meters(self.audio_engine.stage_peaks)
+            for key in self.audio_engine.stage_peaks:
+                self.audio_engine.stage_peaks[key] *= 0.85
 
-        for key in self.audio_engine.stage_peaks:
-            self.audio_engine.stage_peaks[key] *= 0.85
+        # 2. Update playback playhead & timecode from main thread (thread-safe)
+        if getattr(self, "is_playing_timeline", False):
+            if getattr(self, "_playback_finished_flag", False):
+                self._playback_finished_flag = False
+                if getattr(self, "master_loop_active", False):
+                    self.controller_play()
+                else:
+                    self.controller_stop()
+            else:
+                elapsed = getattr(self, "_latest_playback_sec", 0.0)
+                current_x = int(self._sec_to_x(elapsed))
+                time_str = sec_to_timecode(elapsed)
+                self._render_playback_playhead(current_x, time_str, elapsed)
 
-        self.after(50, self._start_meter_polling)
+        self.after(35, self._start_meter_polling)
 
     def _on_track_selected_from_sidebar(self, track_idx: int):
         """Handles track selection events from the sidebar and updates the active track in the audio engine."""
@@ -616,7 +669,6 @@ class TimelineViewFrame(ctk.CTkFrame):
         self._redraw_all_clips()
 
     def _draw_timeline_grid(self):
-        self.timeline_canvas.update_idletasks()
         view_w = self.timeline_canvas.winfo_width() or 1200
         view_h = self.timeline_canvas.winfo_height() or 500
 
@@ -958,19 +1010,15 @@ class TimelineViewFrame(ctk.CTkFrame):
             for c in tr.clips:
                 self._sync_clip_engine_coords(c)
 
+        self._latest_playback_sec = 0.0
+        self._playback_finished_flag = False
         self.is_playing_timeline = True
 
         def progress_cb(elapsed):
-            current_x = int(self._sec_to_x(elapsed))
-            time_str = sec_to_timecode(elapsed)
-            if getattr(self, "is_playing_timeline", False):
-                self.after(0, lambda t=time_str, x=current_x, sec=elapsed: self._render_playback_playhead(x, t, sec))
+            self._latest_playback_sec = float(elapsed)
 
         def stop_cb():
-            if getattr(self, "master_loop_active", False) and getattr(self, "is_playing_timeline", False):
-                self.after(10, self.controller_play)
-            else:
-                self.after(0, self.controller_stop)
+            self._playback_finished_flag = True
 
         self.audio_engine.start_live_playback(
             self.tracks,
@@ -981,6 +1029,8 @@ class TimelineViewFrame(ctk.CTkFrame):
 
     def controller_stop(self):
         self.is_playing_timeline = False
+        self._latest_playback_sec = 0.0
+        self._playback_finished_flag = False
         self.audio_engine.stop_playback()
         self.timeline_canvas.delete("playback_playhead")
         self.timecode_label.configure(text="0:00.00")
@@ -1135,7 +1185,10 @@ class TimelineViewFrame(ctk.CTkFrame):
             y = data.mean(axis=1) if data.ndim > 1 else data
         except Exception:
             try:
-                y, _ = librosa.load(path, sr=22050, mono=True)
+                with wave.open(path, "rb") as wf:
+                    raw = np.frombuffer(wf.readframes(wf.getnframes()), dtype=np.int16).astype(np.float32) / 32767.0
+                    n_ch = wf.getnchannels()
+                    y = raw.reshape(-1, n_ch).mean(axis=1) if n_ch > 1 else raw
             except Exception:
                 y = np.zeros(0, dtype=np.float32)
 
@@ -1206,6 +1259,4 @@ class TimelineViewFrame(ctk.CTkFrame):
                 )
 
 
-        if hasattr(self, "sound_board"):
-            self.sound_board._rebuild_track_tabs()
         self.timeline_canvas.tag_raise("ruler_top")

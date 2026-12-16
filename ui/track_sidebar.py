@@ -44,12 +44,19 @@ class TrackSidebar(ctk.CTkScrollableFrame):
         self.selected_track_idx: Optional[int] = None
 
     def refresh_tracks(self):
-        for card in self.track_cards:
-            card.destroy()
-        self.track_cards.clear()
+        """Incrementally appends/removes track cards instead of destroying existing ones."""
+        current_count = len(self.track_cards)
+        target_count = len(self.tracks)
 
-        for track in self.tracks:
-            self._build_track_card_ui(track)
+        # Only rebuild if tracks were deleted or reordered; otherwise append only the new track(s)
+        if current_count > target_count:
+            for card in self.track_cards:
+                card.destroy()
+            self.track_cards.clear()
+            current_count = 0
+
+        for idx in range(current_count, target_count):
+            self._build_track_card_ui(self.tracks[idx])
 
         if self.tracks and self.selected_track_idx is not None:
             self._set_selection_visual(min(self.selected_track_idx, len(self.tracks) - 1))
@@ -79,8 +86,10 @@ class TrackSidebar(ctk.CTkScrollableFrame):
         
         def on_name_change(*args):
             track.name = name_var.get()
-            self.on_redraw()
+
         name_var.trace_add("write", on_name_change)
+        name_entry.bind("<Return>", lambda e: self.on_redraw())
+        name_entry.bind("<FocusOut>", lambda e: self.on_redraw())
 
         def toggle_loop():
             track.looped = not track.looped

@@ -1,95 +1,93 @@
 ## Aurras File Structure
-This system is a stand-alone program designed modular solo engines. The root is stored within `Desktop/Projects/`.
+This system is a standalone studio workstation built around modular, HIVE-ready solo engines. The project root resides within `Desktop/Projects/Aurras/`.
 
 Path:
 Aurras/
 │
-├── core/                           # Standalone Backend Processing Engines (HIVE-Ready)
+├── core/                            # Standalone Backend Processing Engines (HIVE-Ready)
 │   ├── __init__.py
-│   ├── audio_engine.py             # Real-time mic duplex streaming, live channel DSP, and stereo master mix export
-│   ├── beat_engine.py              # Standalone polyphonic pad sampler, BPM clock, metronome, quantized loop overdubber & text-to-beat compiler
-│   ├── dsp.py                      # Stateful 4-Band Butterworth EQ (FourBandEQ) and anti-pop VolumeFader
-│   ├── config_loader.py            # JSON configuration manager for 36-pad soundboard, grid modes, song scripts, and dual-layer numpad
-│   ├── input_mapper.py             # Win32 low-level Num Lock state detector and dual-layer macro router
-│   ├── separator.py                # Local Demucs AI stem separation engine (vocals, drums, bass, other)
-│   ├── pack_generator.py           # Dynamic plugin orchestrator discovering and building sound packs per grid dimension
-│   └── packs/                      # Modular Drop-In Sound Pack Synthesis Plugins
+│   ├── audio_engine.py              # Real-time duplex mic streaming, lock-free live channel DSP, varispeed playback (0.25x–4.0x), 80Hz HPF & stereo master mix export
+│   ├── beat_engine.py               # Polyphonic pad sampler, pitch-shifter, live riff time-stretcher, BPM master clock, metronome, quantized overdub looper & text-to-beat compiler
+│   ├── dsp.py                       # Stateful 4-Band Butterworth EQ (FourBandEQ), anti-pop VolumeFader, circular DelayEffect & zero-allocation VoiceModulatorDSP
+│   ├── config_loader.py             # JSON configuration manager for 40-pad soundboard, grid modes, song scripts, and dual-layer numpad
+│   ├── input_bindings.py            # Headless mouse gesture & global keyboard shortcut persistence engine (config/input_bindings.json)
+│   ├── input_mapper.py              # Win32 low-level Num Lock state detector (VK_NUMLOCK) and dual-layer macro router
+│   ├── keyboard_layout.py           # Staggered 4x10 physical QWERTY topology engine with finger-zone metadata and bidirectional key/slot lookup
+│   ├── auth_manager.py              # Local SQLite user authentication (PBKDF2-HMAC-SHA256) and tiered HMAC-SHA256 product key entitlement engine
+│   ├── system_profiler.py           # Self-identifying hardware/OS/GPU/CUDA & audio Host API discovery engine (config/system_profile.json)
+│   ├── separator.py                 # Local Demucs AI stem separation engine (4-stem & 6-stem isolation)
+│   ├── pack_generator.py            # Dynamic plugin orchestrator discovering and building sound packs per grid dimension
+│   └── packs/                       # Modular Drop-In Sound Pack Synthesis Plugins
 │       ├── __init__.py
-│       ├── dsp_primitives.py       # Shared physical modeling waveguides (Karplus-Strong), filters, and scale math
-│       ├── pack_starter.py         # Starter_Pack (808s, Crisp Snare, Hats, Industrial Bass, Piano C4, Dark Keys, Cyber Pluck)
-│       ├── pack_pure_drums.py      # Pure_Acoustic_Drums (Studio Kick, Birch Snare, Rack/Floor Toms, Crash, Ride, Bell, Shaker)
-│       ├── pack_pure_cello.py      # Pure_Cello_Ensemble (Bowed Cello sustains, Spiccato short bows, Pizzicato plucks, Timpani)
-│       ├── pack_pure_brass.py      # Pure_Brass_Section (Lip-reed Trumpet, Muted Jazz Trumpet, Low Trombone, Marching Snare)
-│       ├── pack_pure_piano.py      # Pure_Grand_Piano (3-Octave Concert Grand, Cm9 Chords, FM Electric Grand, Harpsichord)
-│       ├── pack_cyber_industrial.py# Cyber_Industrial (Doom Kick, Gated Snare, Anvil Clank, Acid 303, Bitcrush Sub, Dystopian Horn)
-│       ├── pack_gothic_cathedral.py# Gothic_Cathedral (War Taiko, Tubular Bell, Dungeon Chains, Pipe Organ Dm, Glass Harp)
-│       ├── pack_lofi_midnight.py   # LoFi_Midnight (Dusty Kick, Lazy Rim, Rhodes FMaj7, Upright Bass, Vibraphone, Tape Flute)
-│       ├── pack_dark_phonk_trap.py # Dark_Phonk_Trap (Pitched 808 Cowbells, Clipped 808s, 1/32 Hi-Hat Rolls, Memphis Vox Chops)
-│       ├── pack_metal_foundry.py   # Metal_Foundry (Palm-Muted Drop-C Guitar Chugs, Power Chords, Double Kick, Trash China)
-│       ├── pack_retro_synthwave.py # Retro_Synthwave (80s Gated Toms, Outrun PWM Bass, Juno Chorus Brass Stabs)
-│       └── pack_chiptune_arcade.py # Chiptune_Arcade (8-Bit NES Pulse Leads, Triangle Bass, Arcade Coin/Powerup Arps)
+│       ├── dsp_primitives.py        # Shared physical modeling waveguides (Karplus-Strong), filters, and scale math
+│       ├── pack_starter.py          # Starter_Pack (808s, Crisp Snare, Hats, Industrial Bass, Piano C4, Dark Keys, Cyber Pluck)
+│       ├── pack_pure_drums.py       # Pure_Acoustic_Drums (Studio Kick, Birch Snare, Rack/Floor Toms, Crash, Ride, Bell, Shaker)
+│       ├── pack_pure_cello.py       # Pure_Cello_Ensemble (Bowed Cello sustains, Spiccato short bows, Pizzicato plucks, Timpani)
+│       ├── pack_pure_brass.py       # Pure_Brass_Section (Lip-reed Trumpet, Muted Jazz Trumpet, Low Trombone, Marching Snare)
+│       ├── pack_pure_piano.py       # Pure_Grand_Piano (3-Octave Concert Grand, Cm9 Chords, FM Electric Grand, Harpsichord)
+│       ├── pack_cyber_industrial.py # Cyber_Industrial (Doom Kick, Gated Snare, Anvil Clank, Acid 303, Bitcrush Sub, Dystopian Horn)
+│       ├── pack_gothic_cathedral.py # Gothic_Cathedral (War Taiko, Tubular Bell, Dungeon Chains, Pipe Organ Dm, Glass Harp)
+│       ├── pack_lofi_midnight.py    # LoFi_Midnight (Dusty Kick, Lazy Rim, Rhodes FMaj7, Upright Bass, Vibraphone, Tape Flute)
+│       ├── pack_dark_phonk_trap.py  # Dark_Phonk_Trap (Pitched 808 Cowbells, Clipped 808s, 1/32 Hi-Hat Rolls, Memphis Vox Chops)
+│       ├── pack_metal_foundry.py    # Metal_Foundry (Palm-Muted Drop-C Guitar Chugs, Power Chords, Double Kick, Trash China)
+│       ├── pack_retro_synthwave.py  # Retro_Synthwave (80s Gated Toms, Outrun PWM Bass, Juno Chorus Brass Stabs)
+│       └── pack_chiptune_arcade.py  # Chiptune_Arcade (8-Bit NES Pulse Leads, Triangle Bass, Arcade Coin/Powerup Arps)
 │
-├── ui/                             # Graphical User Interface Modules
+├── ui/                              # Graphical User Interface Modules
 │   ├── __init__.py
-│   ├── main_window.py              # Main studio window, top menu bar, multi-tab workspace, and .aurras project packaging
-│   ├── timeline_view.py            # Multi-track sequencer canvas, zoom scaling, 4-case region trimming, and undo history
-│   ├── track_sidebar.py            # Per-track control cards (Name, Loop, Solo, Mute, M:SS.ss timecode positioning)
-│   ├── sound_board.py              # Broadcast mixing console housing Hardware I/O, Channel Strips, and Preset Manager
-│   ├── led_meter.py                # 7-segment vertical Green/Yellow/Red LED peak meter widget
-│   ├── hotkey_board.py             # Scalable Beat Workstation (3x3, 3x6, 3x9, Full 36), Text-to-Song Sequencer & Pack Manager
-│   ├── vault_explorer.py           # VS Code-style project and audio asset file explorer with context menus
-│   └── controllers/                # Modular Mixing Console Strip Components
-│       ├── hardware_io.py          # Permanent Mic/Speaker master faders, anti-pop fade slider, and Overwrite/New Track toggle
-│       └── channel_strip.py        # Per-track vertical strip (Pan, Preamp Gain, 4-Band EQ, Echo FX, HPF, Mute, Fader, LED Meter)
+│   ├── main_window.py               # Maximized full-screen studio shell, top menu bar, multi-workspace switcher, Settings launcher & JSON project save/load
+│   ├── timeline_view.py             # Multi-track sequencer canvas, RAM waveform peak caching, zoom scaling, 4-case region trimming & 20-step undo history
+│   ├── track_sidebar.py             # Track data model (TimelineTrack), M:SS.ss timecode helpers, and sidebar routing state
+│   ├── sound_board.py               # Tabbed broadcast console with scrollable Audio Tab cards, dock host, Preset Manager & Custom Voice Mod builder
+│   ├── led_meter.py                 # Zero-overhead native tk.Canvas 7-segment vertical LED peak meter widget
+│   ├── hotkey_board.py              # Dual-bank 3x3 Numpad & Staggered 40-Key QWERTY Beat Workstation, Riff Stretch & Text-to-Song Sequencer
+│   ├── settings_dialog.py           # Studio Settings modal for Audio I/O routing, sample rate, Mouse Gestures & Global Shortcuts
+│   ├── vault_explorer.py            # VS Code-style project and audio asset file explorer with right-click context menus
+│   └── controllers/                 # Modular Mixing Console Strip & Dock Components
+│       ├── hardware_io.py           # Master Mic/Speakers/FX vertical strips, Fade/Pan mutes, Master Loop & Overwrite/New Track toggles
+│       ├── channel_strip.py         # Per-track vertical strip (Pan, Preamp Gain, 4-Band EQ, Echo FX, 80Hz HPF, Mute, Fader, LED Meter)
+│       ├── fx_insert_rack.py        # 2x4 DSP Grid (Pitch, Echo, Gain, Speed / Bass, Low, Mid, High), 3-way Stereo Pan (L | Both | R) & stackable FX Modifiers
+│       └── resizable_dock.py        # Draggable & edge-resizable console section dock manager (ConsoleDockManager)
 │
-├── Vault/                          # Central Studio Asset & Preset Storage
-│   ├── Projects/                   # Self-contained studio project packages (project.aurras + bundled audio/)
-│   ├── Audio/                      # Standalone raw audio imports and exported Loops/
-│   └── Presets/                    # Console & Beat Workstation Presets
-│       ├── Genres/                 # Mixing console genre presets
-│       ├── Voices/                 # Vocal chain presets
-│       ├── Customs/                # User-saved console presets
-│       ├── Beats/                  # Auto-baked tweaked pad samples (e.g., kick_808_p+3_b+6dB_t-2dB.wav)
-│       ├── 3x3/Packs/              # 9-Pad Sound Packs (Starter_Pack, Pure Instruments, Genre Packs + pack_manifest.json)
-│       ├── 3x6/Packs/              # 18-Pad Sound Packs
-│       ├── 3x9/Packs/              # 27-Pad Sound Packs
-│       └── Full_36/Packs/          # 36-Pad Full-Keyboard Sound Packs
+├── Vault/                           # Central Studio Asset & Preset Storage
+│   ├── Projects/                    # Saved studio session JSON manifests
+│   ├── Audio/                       # Standalone raw audio imports and exported Loops/
+│   ├── Exports/                     # Exported stereo master WAV mixes
+│   └── Presets/                     # Console, Voice & Beat Workstation Presets
+│       ├── Genres/                  # Mixing console genre presets
+│       ├── Voices/                  # Saved Custom Voice Modifiers + voice_sound_modifiers.json collection
+│       ├── Customs/                 # User-saved per-track console presets
+│       ├── Beats/                   # Promoted & auto-baked tweaked pad samples (e.g., kick_808_p+3_b+6dB_t-2dB.wav)
+│       ├── 3x3/Packs/               # 9-Pad Dual-Bank Numpad Sound Packs + pack_manifest.json
+│       └── Full_36/Packs/           # 40-Pad Full-Keyboard Sound Packs + pack_manifest.json
 │
-├── assets/                         # Runtime Workspace & Temporary Buffers
+├── assets/                          # Runtime Workspace & Temporary Buffers (purged on exit)
 │   ├── icons/
-│   └── temp/                       # Runtime mic recordings (mic/), split stems, region trims (trimmed/), and master mixes (mix/)
+│   └── temp/                        # Runtime mic recordings (mic/), temp pad tweaks (beats/), split stems, region trims (trimmed/) & master mixes (mix/)
 │
-├── config/                         # User Mappings & Persistent State
-│   ├── num_mapping.json            # 36-pad soundboard state, looper transport settings, song scripts, and numpad layers
-│   └── aurras_vault.db             # Local SQLite database storing salted user accounts, tier expirations & redeemed pack keys (git-ignored)
+├── config/                          # User Mappings & Persistent State
+│   ├── num_mapping.json             # 40-pad soundboard state, looper transport settings, song scripts & numpad layers
+│   ├── input_bindings.json          # User-configured mouse gestures & global keyboard shortcuts
+│   ├── audio_settings.json          # Saved hardware input/output device selections & sample rate
+│   ├── system_profile.json          # Auto-generated hardware, GPU/CUDA & audio backend diagnostic snapshot
+│   └── aurras_vault.db              # Local SQLite database storing salted user accounts, tier expirations & redeemed pack keys (git-ignored)
 │
-├── Milestones.md                   # Project Milestones and Completion Status
-├── ProjectPlan.md                  # High-Level Development Roadmap
-├── README.md                       # Architecture and System Documentation
-├── main.py                         # Application entry point
-├── requirements.txt                # Python package dependencies
-└── SoundForgeStudio.spec           # PyInstaller build specification
+├── Milestones.md                    # Project Milestones and Completion Status
+├── ProjectPlan.md                   # High-Level Development Roadmap
+├── README.md                        # Architecture and System Documentation
+├── main.py                          # Application entry point
+├── requirements.txt                 # Python package dependencies
+└── SoundForgeStudio.spec            # PyInstaller build specification
 
 ## Core Feature Architecture
-* **Broadcast Mixing Console (`SoundBoardPanel`)**: A professional-grade vertical fader channel strip providing real-time hardware I/O control (Mic and Speaker master volumes), Preamp Gain, High-Pass Filters, 4-Band Equalization, Compression, Echo/Delay, Pitch/Formant shifting, and live Green/Yellow/Red LED peak meters with feedback prevention routing.
+* **Self-Identifying Hardware & Backend Profiler (`SystemProfiler`)**: Automatically detects OS, CPU logical cores, physical GPU architecture (including NVIDIA Blackwell `sm_120` RTX 50-series vs. active PyTorch CUDA/CPU builds), and lowest-latency audio Host APIs (`Windows WASAPI`, `DirectSound`, `Core Audio`) on startup, writing `config/system_profile.json` and auto-matching sample rates.
 
-* **Vault Preset & Project Hierarchy**: A structured preset library (`Vault/Presets/Genres/`, `Voices/`, `Customs/`) allowing producers to save, load, and dynamically organize custom console processing chains via JSON manifests.
+* **Tabbed Broadcast Mixing Console (`SoundBoardPanel`, `ConsoleDockManager`, `FXInsertRack`)**:
+  * **Scrollable Audio Tabs**: Fixed-footprint `TrackTabCard` tabs with horizontal canvas scrolling, mouse-wheel navigation, inline track renaming, mute toggles, live `M:SS/M:SS` timecodes, and quick preset saving.
+  * **Draggable & Edge-Resizable Dock**: Modular dock housing **Hardware I/O** (`Mic`, `Speakers`, `FX`, `Fade`, `Pan`, `Master Loop`, `Rec Mode`), the **2x4 DSP Grid** (`Pitch`, `Echo`, `Gain`, `Speed` on top; `Bass`, `Low`, `Mid`, `High` on bottom), a **3-Way Stereo Output Pan (`L | Both | R`)**, and **Stackable FX Modifiers**.
+  * **Custom Voice Mod Builder**: Interactive modal allowing users to sweep Pitch (`-12` to `+12 st`), Sub-Octave rumble, Formant throat resonance (`0–3600 Hz`), Growl saturation, and 3-band EQ in real time, saving presets into `Vault/Presets/Voices/` and `voice_sound_modifiers.json`.
+  * **High-FPS `tk.Canvas` LED Metering**: 7-segment peak meters updating only changed segments so main-thread UI frame times remain responsive during live playback and window resizing.
 
-* **Multi-Track DAW Sequencer**: A timeline workspace supporting multi-format audio loading (WAV, MP3, FLAC, OGG), mouse-wheel zoom scaling, clip dragging, absolute region selection, duplication, deletion, and robust undo history management.
+* **Multi-Track DAW Sequencer & Vault Explorer (`TimelineViewFrame`, `VaultExplorerSidebar`)**: Interactive timeline with 1:1 time-locked clip placement (`start_sec`), RAM-cached waveform envelopes, mouse-wheel zoom scaling (`0.25x`–`6.0x`), clip dragging, right-drag region highlighting, 4-case non-destructive region splitting/trimming, 20-step undo history, and configurable mouse/hotkey bindings via `SettingsDialog`.
 
-* **Vault Explorer**: An embedded VS Code-style file explorer supporting double-click project loading, audio previewing, file renaming, deletion, and direct integration with the file system.
-
-* **Dynamic Soundboard & Dual-Layer Numpad Mapper**: Customizable macro soundboard grids and Num Lock-aware dual-layer numpad keybind managers for live sound triggers and sample playback.
-
-* **Standalone Beat Engine & Scalable Pad Matrix (BeatEngine & HotkeyBoard)**: A zero-dependency polyphonic sampler and loop workstation supporting dynamic grid scaling (3x3 [9 pads] with X2 toggle, and Full (40) [40 pads]). Features a master BPM clock (60–200 BPM), synthesized metronome click, rhythmic quantization (Off, 1/4, 1/8, 1/16, 1/32), multi-pass live overdub recording, 15-step overdub undo, and one-click export straight to the Multi-Track Sequencer.
-
-* **Text-to-Song Sequencer**: Built-in text tracker allowing users to compose and layer beats by typing strings of characters—grouped characters fire simultaneously as chords/stacks (e.g., qdx), while spaces ( ) and dashes (-) advance the quantized timing grid. Includes live pad-to-text keystroke capture.
-
-* **Modular Sound Pack Plugin Architecture (`core/pack_generator.py & core/packs/`)**: Dynamically discovers and synthesizes 12 genre and pure-instrument packs across all grid sizes (Vault/Presets/<grid_type>/Packs/), auto-indexes manually dropped audio folders, and bakes custom Pitch/Bass/Treble pad tweaks into auto-named .wav files in Vault/Presets/Beats/.
-
-* **Offline Account, Tiered Entitlements & Admin Keygen (`core/auth_manager.py`)**: Self-hosted SQLite authentication engine (`config/aurras_vault.db`) using PBKDF2-HMAC-SHA256 salted password hashing and deterministic HMAC-SHA256 product keys. Supports progressive commercial tiers (**Free Starter**, **30-Day Auto-Demo**, **Individual Pack Keys**, **Stackable 30-Day Monthly Subscriptions**, **Lifetime Pro**, and **Admin Master**) with full `3x3`–`Full (40)` grid access across all tiers and an interactive **Admin Product Key Generator** inside the Account Console.
-
-
-* **Broadcast Mixing Console (SoundBoardPanel, HardwareIOBlock, ChannelStrip)**: Hardware-inspired vertical channel strip console providing real-time Mic/Speaker master volume control, anti-pop relay warmup fades (VolumeFader), Preamp Gain, stateful 4-Band Butterworth EQ (FourBandEQ), circular-buffer Echo FX, stereo Pan, and 50ms-polled 7-segment LED peak meters.
-
-* **Multi-Track DAW Sequencer & Vault Explorer (TimelineViewFrame, VaultExplorerSidebar)**: Interactive timeline supporting multi-format audio, mouse-wheel zoom scaling, clip dragging, Ctrl+Click region selection, 4-case non-destructive region splitting/trimming, 20-step undo history, and .aurras project packaging.
+* **Standalone Beat Workstation (`BeatEngine` & `HotkeyBoard`)**: Polyphonic sampler and quantized overdub looper supporting **3x3 Dual-Bank Numpad** mode (NumLock ON Bank A / NumLock OFF Bank B) and **Staggered 40-Key QWERTY** mode with finger-zone coloring, live **Riff Stretch** time elongation, a **Text-to-Song Sequencer**, 12 procedural sound pack plugins, and SQLite account/key entitlements (`AuthManager`).

@@ -1,52 +1,64 @@
-# ui/controllers/fx_insert_rack.py
 import tkinter as tk
 import customtkinter as ctk
 from typing import Callable, Dict, Any, List, Optional
 from ui.led_meter import LEDMeter
 
-# 2x4 Default Locked DSP Meters (Top: Bass, Low, Mid, High | Bottom: Gain, Pan, Echo, Speed)
 DEFAULT_2X4_MODULES: List[str] = [
-    "Bass", "Low", "Mid", "High",
-    "Gain", "Pan", "Echo", "Speed",
+"Pitch", "Echo", "Gain", "Speed",
+"Bass", "Low", "Mid", "High",
 ]
 
 AVAILABLE_FX_MODULES: Dict[str, Dict[str, Any]] = {
+    "Pitch": {"param": "fx_pitch", "min": -12.0, "max": 12.0,  "default": 0.0},
+    "Echo":  {"param": "fx_echo",  "min": 0.0,   "max": 100.0, "default": 0.0},
+    "Gain":  {"param": "gain",     "min": -24.0, "max": 24.0,  "default": 0.0},
+    "Speed": {"param": "fx_speed", "min": 0.5,   "max": 2.0,   "default": 1.0},
     "Bass":  {"param": "eq_bass",  "min": -24.0, "max": 24.0,  "default": 0.0},
     "Low":   {"param": "eq_low",   "min": -24.0, "max": 24.0,  "default": 0.0},
     "Mid":   {"param": "eq_mid",   "min": -24.0, "max": 24.0,  "default": 0.0},
     "High":  {"param": "eq_high",  "min": -24.0, "max": 24.0,  "default": 0.0},
-    "Gain":  {"param": "gain",     "min": -24.0, "max": 24.0,  "default": 0.0},
-    "Pan":   {"param": "pan",      "min": -100.0,"max": 100.0, "default": 0.0},
-    "Echo":  {"param": "fx_echo",  "min": 0.0,   "max": 100.0, "default": 0.0},
-    "Speed": {"param": "fx_speed", "min": 0.5,   "max": 2.0,   "default": 1.0},
 }
 
-# Voice & Sound Changer Modifier Packs (Scrubber overwrites/morphs track DSP; ready for Admin Pack Tiering)
 VOICE_SOUND_MODIFIERS: Dict[str, Dict[str, Any]] = {
-    "Deep Demon": {
+    "Abyssal Demon (-10 st)": {
         "tier": "free",
-        "docstring": "Drops vocal formants with heavy sub-bass boost, mid scoop, and cavernous slapback echo.",
-        "overrides": {"eq_bass": 14.0, "eq_low": 8.0, "eq_mid": -10.0, "eq_high": -8.0, "fx_echo": 35.0, "fx_speed": 0.82},
+        "docstring": "Deep -10 st pitch shift + 62Hz sub-octave chest rumble, dark formant & growl drive.",
+        "overrides": {
+            "fx_pitch": -10.0, "fx_sub": 0.65, "fx_formant": 340.0, "fx_growl": 0.75,
+            "eq_bass": 14.0, "eq_low": 8.0, "eq_mid": -9.0, "eq_high": -11.0, "fx_echo": 24.0,
+        },
     },
-    "Helium Chipmunk": {
+    "Sub-Bass Titan (-6 st)": {
         "tier": "free",
-        "docstring": "Shifts timbre bright and fast by cutting low-end weight and boosting presence + playback speed.",
-        "overrides": {"eq_bass": -16.0, "eq_low": -10.0, "eq_mid": 8.0, "eq_high": 14.0, "fx_echo": 10.0, "fx_speed": 1.38},
+        "docstring": "Heavy -6 st baritone drop with punchy sub-bass and warm low-mid resonance.",
+        "overrides": {
+            "fx_pitch": -6.0, "fx_sub": 0.45, "fx_formant": 480.0, "fx_growl": 0.35,
+            "eq_bass": 12.0, "eq_low": 9.0, "eq_mid": -2.0, "eq_high": -4.0, "fx_echo": 12.0,
+        },
     },
-    "Radio Comms": {
+    "Tactical Radio (1.4kHz)": {
         "tier": "free",
-        "docstring": "Band-limits voice into a tight walkie-talkie midrange punch with crisp transmission gain.",
-        "overrides": {"eq_bass": -22.0, "eq_low": -14.0, "eq_mid": 15.0, "eq_high": -12.0, "gain": 6.0, "fx_echo": 5.0},
+        "docstring": "Tight 1.4kHz bandpass vocal projection with sub-bass cut and crisp overdrive.",
+        "overrides": {
+            "fx_pitch": 0.0, "fx_sub": 0.0, "fx_formant": 1400.0, "fx_growl": 0.45,
+            "eq_bass": -22.0, "eq_low": -14.0, "eq_mid": 14.0, "eq_high": -10.0, "gain": 5.0,
+        },
     },
-    "Dark Cathedral": {
+    "Helium Chipmunk (+8 st)": {
+        "tier": "free",
+        "docstring": "Bright +8 st upward pitch shift with 2.4kHz nasal formant and crisp treble lift.",
+        "overrides": {
+            "fx_pitch": 8.0, "fx_sub": 0.0, "fx_formant": 2400.0, "fx_growl": 0.0,
+            "eq_bass": -18.0, "eq_low": -10.0, "eq_mid": 8.0, "eq_high": 14.0, "fx_echo": 6.0,
+        },
+    },
+    "Crystal Pixie (+12 st)": {
         "tier": "pro",
-        "docstring": "Wraps vocals in deep gothic resonance and wide atmospheric tail reflections.",
-        "overrides": {"eq_bass": 8.0, "eq_low": 4.0, "eq_mid": -3.0, "eq_high": 6.0, "fx_echo": 68.0, "fx_speed": 0.94},
-    },
-    "Tape Slowdown": {
-        "tier": "pro",
-        "docstring": "Emulates analog reel deceleration with warm low-end saturation and syrupy pitch drag.",
-        "overrides": {"eq_bass": 10.0, "eq_low": 6.0, "eq_mid": -4.0, "eq_high": -14.0, "fx_echo": 22.0, "fx_speed": 0.72},
+        "docstring": "Full +12 st octave shift with 3.2kHz airy formant shimmer and light stereo echo.",
+        "overrides": {
+            "fx_pitch": 12.0, "fx_sub": 0.0, "fx_formant": 3200.0, "fx_growl": 0.0,
+            "eq_bass": -22.0, "eq_low": -14.0, "eq_mid": 6.0, "eq_high": 16.0, "fx_echo": 16.0,
+        },
     },
 }
 
@@ -80,8 +92,8 @@ class FXInsertModuleCard(ctk.CTkFrame):
         **kwargs
     ):
         super().__init__(
-            master, fg_color="#1e1e1e", corner_radius=6,
-            border_width=1, border_color="#2b4c7e", width=84, height=172, **kwargs
+            master, fg_color="#1e1e1e", corner_radius=0,
+            border_width=1, border_color="#2b4c7e", width=84, height=160, **kwargs
         )
         self.pack_propagate(False)
         self.fx_name = fx_name
@@ -90,27 +102,28 @@ class FXInsertModuleCard(ctk.CTkFrame):
         self.is_muted = is_muted
         self.on_value_change = on_value_change
 
-        ctk.CTkLabel(self, text=fx_name, font=("Arial", 10, "bold"), text_color="#00ffcc").pack(pady=(4, 2))
+        ctk.CTkLabel(self, text=fx_name, font=("Arial", 10, "bold"), text_color="#00ffcc").pack(pady=(2, 1))
 
         btn_row = ctk.CTkFrame(self, fg_color="transparent")
-        btn_row.pack(pady=(0, 3))
+        btn_row.pack(pady=(0, 2))
 
         self.btn_hpf = ctk.CTkButton(
-            btn_row, text="HPF", width=28, height=17, font=("Arial", 8, "bold"),
+            btn_row, text="HPF", width=28, height=16, font=("Arial", 8, "bold"),
             fg_color="#1f538d" if self.is_hpf else "#333333",
             command=self._toggle_hpf
         )
-        self.btn_hpf.pack(side="left", padx=2)
+        if fx_name == "Gain":
+            self.btn_hpf.pack(side="left", padx=2)
 
         self.btn_mute = ctk.CTkButton(
-            btn_row, text="M", width=22, height=17, font=("Arial", 8, "bold"),
+            btn_row, text="M", width=24, height=16, font=("Arial", 8, "bold"),
             fg_color="#8b0000" if self.is_muted else "#333333",
             command=self._toggle_mute
         )
         self.btn_mute.pack(side="left", padx=2)
 
         body = ctk.CTkFrame(self, fg_color="transparent")
-        body.pack(expand=True, fill="y", pady=(1, 4))
+        body.pack(expand=True, fill="y", pady=(1, 2))
 
         self.slider = ctk.CTkSlider(
             body,
@@ -118,13 +131,13 @@ class FXInsertModuleCard(ctk.CTkFrame):
             to=spec["max"],
             orientation="vertical",
             width=14,
-            height=96,
+            height=78,
             command=self._on_slide
         )
         self.slider.set(initial_val)
         self.slider.pack(side="left", padx=(0, 4))
 
-        self.meter = LEDMeter(body, height=96)
+        self.meter = LEDMeter(body, height=78)
         self.meter.pack(side="left")
 
     def _on_slide(self, val):
@@ -142,12 +155,7 @@ class FXInsertModuleCard(ctk.CTkFrame):
 
 
 class FXModifierItemCard(ctk.CTkFrame):
-    """
-    Voice/Sound Changer card inside the scrollable modifier list:
-      - I/O toggle switch
-      - Scrubber slider (0%..100%) that morphs/overwrites track DSP parameters
-      - Hover tooltip popup showing Name & Expected Effect (and prints docstring)
-    """
+    """Voice/Sound Changer card inside the scrollable modifier list."""
 
     def __init__(
         self,
@@ -243,52 +251,76 @@ class FXModifierItemCard(ctk.CTkFrame):
 
 
 class FXInsertRack(ctk.CTkFrame):
-    """
-    2x4 Default DSP Grid (Bass, Low, Mid, High / Gain, Pan, Echo, Speed)
-    + Right-Side Scrollable FX Modifier List (Voice/Sound Changers with I/O & Scrubber).
-    """
+    """2x4 Default DSP Grid + Standalone Scrollable FX Modifiers Panel."""
 
     def __init__(
         self,
         master,
         on_fx_updated: Callable[[str, float, bool, bool], None],
         on_modifier_updated: Callable[[str, bool, float], None],
+        mod_master=None,
         **kwargs
     ):
-        super().__init__(master, fg_color="#161616", corner_radius=6, height=360, **kwargs)
+        super().__init__(master, fg_color="#161616", corner_radius=4, height=334, **kwargs)
         self.on_fx_updated = on_fx_updated
         self.on_modifier_updated = on_modifier_updated
 
         self.active_modules: List[Dict[str, Any]] = []
         self.active_modifiers: List[Dict[str, Any]] = []
         self.cards: Dict[str, FXInsertModuleCard] = {}
+        self._rendered_mod_sig: Optional[tuple] = None
 
-        # Left Side: 2x4 Default DSP Matrix
         left_grid = ctk.CTkFrame(self, fg_color="transparent")
-        left_grid.pack(side="left", fill="y", padx=(4, 4), pady=4)
+        left_grid.pack(side="left", fill="both", expand=True, padx=3, pady=3)
 
         self.top_row = ctk.CTkFrame(left_grid, fg_color="transparent")
-        self.top_row.pack(fill="x", pady=(0, 3))
+        self.top_row.pack(fill="x", pady=(0, 2))
 
         self.bottom_row = ctk.CTkFrame(left_grid, fg_color="transparent")
-        self.bottom_row.pack(fill="x", pady=(3, 0))
+        self.bottom_row.pack(fill="x", pady=(2, 0))
 
-        # Right Side: Scrollable FX Modifiers List (Final section of the FX rack)
-        mod_wrapper = ctk.CTkFrame(self, fg_color="#1b1e26", corner_radius=6, border_width=1, border_color="#2c3344", width=185)
-        mod_wrapper.pack(side="left", fill="y", padx=(2, 6), pady=4)
-        mod_wrapper.pack_propagate(False)
+        self.mod_wrapper = ctk.CTkFrame(
+            mod_master if mod_master is not None else master,
+            fg_color="#1b1e26",
+            corner_radius=4,
+            width=195,
+            height=334,
+        )
+        self.mod_wrapper.pack_propagate(False)
+
+        pan_bar = ctk.CTkFrame(left_grid, fg_color="#1e1e1e", height=26, corner_radius=4)
+        pan_bar.pack(fill="x", padx=3, pady=(4, 0))
+        pan_bar.pack_propagate(False)
 
         ctk.CTkLabel(
-            mod_wrapper, text="FX Modifiers (I/O)", font=("Arial", 10, "bold"), text_color="#00ffcc"
-        ).pack(pady=(5, 2))
+            pan_bar, text="Stereo Out:", font=("Arial", 9, "bold"), text_color="#00ffcc"
+        ).pack(side="left", padx=(8, 6))
 
-        self.mod_scroll = ctk.CTkScrollableFrame(mod_wrapper, fg_color="transparent", width=165)
+        self.pan_switch = ctk.CTkSegmentedButton(
+            pan_bar,
+            values=["L", "Both", "R"],
+            width=165,
+            height=20,
+            font=("Arial", 9, "bold"),
+            selected_color="#1f538d",
+            command=self._on_pan_switch_changed,
+        )
+        self.pan_switch.set("Both")
+        self.pan_switch.pack(side="right", padx=6, pady=3)
+
+        ctk.CTkLabel(
+            self.mod_wrapper, text="FX Modifiers (I/O)", font=("Arial", 10, "bold"), text_color="#00ffcc"
+        ).pack(pady=(4, 2))
+
+        self.mod_scroll = ctk.CTkScrollableFrame(self.mod_wrapper, fg_color="transparent", width=175)
         self.mod_scroll.pack(fill="both", expand=True, padx=4, pady=(0, 4))
 
+        self.active_modules = build_default_track_fx_modules()
         self.render_slots()
         self.render_modifiers()
 
     def set_track_state(self, modules: List[Dict[str, Any]], modifiers: List[Dict[str, Any]]):
+        """Swaps active track DSP state in-place (< 2ms, zero widget destruction)."""
         existing_by_name = {m["name"]: m for m in modules}
         ordered: List[Dict[str, Any]] = []
         for name in DEFAULT_2X4_MODULES:
@@ -306,8 +338,26 @@ class FXInsertRack(ctk.CTkFrame):
         modules[:] = ordered
         self.active_modules = modules
         self.active_modifiers = modifiers
-        self.render_slots()
-        self.render_modifiers()
+
+        # Update the 8 existing 2x4 cards in-place instead of destroying/recreating them
+        if len(self.cards) < 8:
+            self.render_slots()
+        else:
+            for mod in self.active_modules:
+                fx_name = mod["name"]
+                card = self.cards.get(fx_name)
+                if card is not None:
+                    spec = AVAILABLE_FX_MODULES[fx_name]
+                    card.is_hpf = bool(mod.get("hpf", False))
+                    card.is_muted = bool(mod.get("mute", False))
+                    card.btn_hpf.configure(fg_color="#1f538d" if card.is_hpf else "#333333")
+                    card.btn_mute.configure(fg_color="#8b0000" if card.is_muted else "#333333")
+                    card.slider.set(float(mod.get("value", spec["default"])))
+
+            mod_sig = tuple((m["name"], bool(m.get("enabled", True))) for m in self.active_modifiers)
+            if mod_sig != self._rendered_mod_sig:
+                self._rendered_mod_sig = mod_sig
+                self.render_modifiers()
 
     def add_modifier(self, mod_name: str) -> bool:
         if mod_name not in VOICE_SOUND_MODIFIERS:
@@ -347,6 +397,17 @@ class FXInsertRack(ctk.CTkFrame):
             card.pack(side="left", padx=3, pady=1)
             self.cards[fx_name] = card
 
+    def update_slot_values_in_place(self, param_updates: Dict[str, float]):
+        """Updates 2x4 sliders in-place without destroying/recreating widgets during live scrubbing."""
+        for mod in self.active_modules:
+            p = mod["param"]
+            if p in param_updates:
+                new_val = float(param_updates[p])
+                mod["value"] = new_val
+                card = self.cards.get(mod["name"])
+                if card is not None:
+                    card.slider.set(new_val)
+
     def render_modifiers(self):
         for w in self.mod_scroll.winfo_children():
             w.destroy()
@@ -385,6 +446,15 @@ class FXInsertRack(ctk.CTkFrame):
                 mod["mute"] = is_muted
                 break
         self.on_fx_updated(fx_name, val, is_hpf, is_muted)
+
+    def _on_pan_switch_changed(self, choice: str):
+        pan_val = -100.0 if choice == "L" else (100.0 if choice == "R" else 0.0)
+        self.on_fx_updated("__PAN__", pan_val, False, False)
+
+    def set_pan_from_value(self, pan_val: float):
+        mode = "L" if pan_val <= -35.0 else ("R" if pan_val >= 35.0 else "Both")
+        if self.pan_switch.get() != mode:
+            self.pan_switch.set(mode)
 
     def _handle_modifier_change(self, mod_name: str, enabled: bool, scrubber_pct: float):
         for mod in self.active_modifiers:

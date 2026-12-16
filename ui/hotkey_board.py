@@ -1855,6 +1855,10 @@ class HotkeyBoard(ctk.CTkFrame):
         if not self.winfo_exists():
             return
 
+        if not self.winfo_ismapped() or getattr(self.winfo_toplevel(), "_is_window_moving", False):
+            self.after(150, self._poll_looper_transport)
+            return
+
         if self.grid_mode == "3x3":
             want_bank_b = not self._is_os_numlock_on()
             if want_bank_b != self.numlock_bank_b:

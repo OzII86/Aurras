@@ -106,22 +106,20 @@ class ChannelStrip(ctk.CTkFrame):
         if "hpf" in data:
             self.is_hpf = bool(data["hpf"])
             self.btn_hpf.configure(fg_color="#1f538d" if self.is_hpf else "#333333")
-        if "pan" in data:
-            self.pan.set(float(data["pan"]))
-        if "gain" in data:
-            self.gain.set(float(data["gain"]))
-        if "eq_high" in data:
-            self.eq_high.set(float(data["eq_high"]))
-        if "eq_mid" in data:
-            self.eq_mid.set(float(data["eq_mid"]))
-        if "eq_low" in data:
-            self.eq_low.set(float(data["eq_low"]))
-        if "eq_bass" in data:
-            self.eq_bass.set(float(data["eq_bass"]))
-        if "fx_echo" in data:
-            self.fx_echo.set(float(data["fx_echo"]))
-        if "fader" in data:
-            self.fader.set(float(data["fader"]))
+        for key, slider in (
+            ("pan", self.pan),
+            ("gain", self.gain),
+            ("eq_high", self.eq_high),
+            ("eq_mid", self.eq_mid),
+            ("eq_low", self.eq_low),
+            ("eq_bass", self.eq_bass),
+            ("fx_echo", self.fx_echo),
+            ("fader", self.fader),
+        ):
+            if key in data:
+                target = float(data[key])
+                if abs(float(slider.get()) - target) > 1e-3:
+                    slider.set(target)
 
     def get_values(self) -> dict:
         """Packages the entire state of this channel strip."""

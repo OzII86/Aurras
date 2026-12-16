@@ -25,7 +25,10 @@ class MainWindow(ctk.CTk):
         super().__init__()
         self.title("Aurras Studio — Modular DAW & Beat Workstation")
         self.geometry("1440x880")
-        self.minsize(1180, 720)
+        self.after(0, lambda: self.state("zoomed")) # Full-Screen mode
+        self._is_window_moving: bool = False
+        self._window_move_timer: str | None = None
+        self.bind("<Configure>", self._on_root_window_move)
 
         ctk.set_appearance_mode("dark")
         ctk.set_default_color_theme("blue")
@@ -34,18 +37,22 @@ class MainWindow(ctk.CTk):
         self.config_loader = ConfigLoader("config/num_mapping.json")
         self.auth_manager = AuthManager()
         self.bindings_engine = InputBindingsEngine("config/input_bindings.json")
-        self.audio_engine = AudioEngine(sample_rate=44100)
+        
+        from core.system_profiler import SystemProfiler
+        self.system_profiler = SystemProfiler()
+        print(f"[Aurras Self-ID]\n{self.system_profiler.summary_text()}")
+        
+        self.audio_engine = AudioEngine(sample_rate=self.system_profiler.profile.recommended_sample_rate)
         if os.path.isfile(AUDIO_SETTINGS_PATH):
             try:
                 with open(AUDIO_SETTINGS_PATH, "r", encoding="utf-8") as f:
                     _ap = json.load(f)
                 self.audio_engine.preferred_input_device = _ap.get("input_device", "Auto-Detect")
                 self.audio_engine.preferred_output_device = _ap.get("output_device", "Auto-Detect")
-                self.audio_engine.sample_rate = int(_ap.get("sample_rate", 44100))
+                self.audio_engine.sample_rate = int(_ap.get("sample_rate", self.system_profiler.profile.recommended_sample_rate))
             except Exception:
                 pass
-        self.beat_engine = BeatEngine(sample_rate=44100)
-        self.beat_engine = BeatEngine(sample_rate=44100)
+        self.beat_engine = BeatEngine(sample_rate=self.system_profiler.profile.recommended_sample_rate)
 
         self.current_project_path: str | None = None
 
@@ -57,6 +64,26 @@ class MainWindow(ctk.CTk):
         self._build_workspace_tabs()
 
         self.protocol("WM_DELETE_WINDOW", self._on_app_close)
+
+
+    # =========================================================================
+    # 0. WINDOW MOVE TRACKING (FOR DRAGGED DOCKS)
+    # =========================================================================
+
+    def _on_root_window_move(self, event):
+        if event.widget is not self:
+            return
+        self._is_window_moving = True
+        if self._window_move_timer is not None:
+            try:
+                self.after_cancel(self._window_move_timer)
+            except Exception:
+                pass
+        self._window_move_timer = self.after(180, self._finish_root_window_move)
+
+    def _finish_root_window_move(self):
+        self._window_move_timer = None
+        self._is_window_moving = False
 
     # =========================================================================
     # 1. TOP STUDIO MENU & HEADER BAR
